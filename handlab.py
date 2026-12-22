@@ -343,11 +343,13 @@ class WaitAudit:
    if not any(x['type']=='hora' and x['actor']==s for x in self.h[n-1:n+3]):self.locked=True
 
 def training_state(g):
- return dict(g.status(),original=g.isOriginal,branchLog=g.branchLog)
+ return dict(g.status(),original=g.isOriginal,branchLog=g.branchLog,canUndo=bool(g.undoStack))
 def advance_training(g,k):
  if g.actionable:
   if k not in g.opts[g.seat]:raise ValueError('该手已变化')
-  g.undoStack.append((g.e.clone(),g.handActs.copy(),g.seq))
+  # Forced post-riichi draws belong to the preceding choice, not a new undo point.
+  forced=g.e.riichi_declared[g.seat] and len(g.opts[g.seat])==1 and k.startswith('dahai:') and k.endswith(':1')
+  if not forced:g.undoStack.append((g.e.clone(),g.handActs.copy(),len(g.branchLog)))
   v=g.view()
   g.branchLog.append(dict(action=g.event(g.opts[g.seat][k][0]),turn=v['turn'],draw=v['cards'][-1] if v['drawn'] else None,incoming=v['incoming'],left=v['left']))
  g.step(k)
@@ -356,9 +358,9 @@ def advance_training(g,k):
 
 def undo_training(g):
  if not g.undoStack:raise ValueError('已到重打起点')
- env,prior,seq=g.undoStack[-1]
+ env,prior,log_size=g.undoStack[-1]
  u=Match(1,False,g.seat,env=env.clone(),prior=prior.copy(),original=g.wall)
  u.isOriginal=g.isOriginal;u.seq=g.seq+1
- u.undoStack=g.undoStack[:-1];u.branchLog=g.branchLog[:-1]
+ u.undoStack=g.undoStack[:-1];u.branchLog=g.branchLog[:log_size]
  g.close()
  return u

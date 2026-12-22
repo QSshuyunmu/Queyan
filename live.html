@@ -9,6 +9,8 @@ nav{height:100%}nav button{height:100%;font-size:17px;padding:0 19px;border-radi
 main{display:flex;min-height:0;flex:1}#game{position:relative;flex:1;min-width:0;overflow:hidden}
 #stage,#stage canvas,#tags{position:absolute;inset:0;width:100%;height:100%}#tags{pointer-events:none}#actions{position:absolute;right:3%;bottom:19%;display:flex;align-items:flex-end;justify-content:flex-end;gap:7px;max-width:93%;flex-wrap:wrap}
 #actions button,.banner{background:#102126f5;font-weight:bold;font-size:17px;min-width:76px;min-height:45px;box-shadow:0 3px 9px #041b245e;border:1px solid #ffffff54}#actions .primary{background:linear-gradient(#c06036,#8d321d);border-color:#ffb486}#actions button:hover{filter:brightness(1.24)}.banner{padding:9px 15px;border-radius:7px;font-size:14px}
+.pressTip{position:fixed;transform:translateX(-50%);z-index:50;pointer-events:none;white-space:nowrap;font-size:13px;padding:5px 10px;border-radius:5px;background:#10262df2;color:var(--mint);border:1px solid #428379}
+.pressTip.cancelled{color:#ffbc86;border-color:#b17955}
 #notice{position:absolute;top:13%;left:50%;transform:translateX(-50%);pointer-events:none;padding:10px 18px;border-radius:8px;background:#08171cf0;font-size:15px;opacity:0;transition:opacity .1s}#notice.show{opacity:1}
 .tile{display:inline-flex;justify-content:center;align-items:center;width:26px;height:35px;border-radius:3px;background:linear-gradient(130deg,#fffffb,#eeead9);box-shadow:inset 0 -2px 0 #968c74,0 2px 0 #ba8027;margin:0 1px;vertical-align:middle}.tile img{width:91%;height:91%;object-fit:contain;pointer-events:none}
 footer button,.border,select{border-color:#ffffff24}button.on:not(nav button){background:#184a43;color:#9ef5da;border-color:#4d9684}footer b{font-size:15px}kbd{font:12px Consolas;color:#91a3aa;margin-left:2px}.who{font-size:13px}
@@ -1304,7 +1306,21 @@ const QL=(()=>{
  "一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。": ["Agreement is the average of the probability of your move divided by the top probability. Ties count as top picks. A move below 1% is flagged as a blunder. Riichi and its discard are scored separately. Forced, preempted and missing decisions are excluded. The blunder list combines all three policies, once per move. Estimated pt values may differ after rounding.", "一致率は実打の確率を第一候補の確率で割った値の平均です。同率首位も一致とし、実打確率が1%未満なら悪手とします。リーチ判断と宣言牌は別々に評価します。強制手、不成立、データ欠損は対象外です。いずれかのタイプで悪手となった局面を重複なく表示します。推定ptは丸めにより公式の数値と差が出る場合があります。"],
  "选择一张指标卡切换纵轴。卡片与右侧分类按顶部时间范围及所选模型统计，曲线可单独切换滚动场数。满两个等长区间才显示与前一期的差值。先看首选命中率和一致率是否上升，再看恶手率和每步损失有没有下降。短期顺位波动不会直接进入一致率。不同局面难度和自动操作会影响这些数字。": ["Choose a metric to chart. Cards and categories use the selected range and policy. Adjust the rolling window separately. Changes appear once two full periods are available. Look for higher top-pick and agreement rates, fewer blunders and lower loss per move. Placement does not enter agreement. Decision difficulty and automatic actions can affect these figures.", "指標を選ぶとグラフの縦軸が切り替わります。集計は指定した期間とタイプに基づき、移動平均の期間は別に選べます。同じ長さの2期間が揃うと前期差を表示します。第一候補一致率と一致率の上昇、悪手率と平均損失の低下に注目しましょう。順位は一致率に影響しませんが、局面の難しさや自動操作によって数値は変動します。"],
  "一致率、命中率、恶手率和平均损失按可判步数加权。恶手损失按有可判结果的场数平均。实际立直可拆成两步，强制、受阻及缺模型数据的步骤跳过。和牌机会优先分类，鸣牌响应包括选择跳过。旧谱按报告入库时间排序，示例对局不计入。": ["Agreement, top-pick rate, blunder rate and mean loss are weighted by scored moves. Blunder loss is averaged over scored matches. Riichi may count as two decisions. Forced, preempted and missing moves are excluded. Win decisions take priority over calls. Call decisions include passes. Older records use report save time. Examples are excluded.", "一致率、第一候補一致率、悪手率、平均損失は評価対象の手数で加重し、悪手損失は評価対象の対局ごとに平均します。リーチは宣言と打牌の2手に分ける場合があります。強制手、不成立、データ欠損は対象外です。和了判断を優先し、鳴き判断にはパスを含めます。旧牌譜は保存順で、サンプルは対象外です。"],
- "M 切换自动、手动、锁定排列。手动模式拖动暗手，摸牌留在右侧。左键出牌，右键摸切、跳过或撤销。立直后选宣言牌。F 标记此手，空格暂停。中盘悬停看点差。鸣牌时可点组合按钮，或直接点手中两张牌。右键撤销第一张，再右键跳过。录像节奏保留观察时间，快练和极速缩短停顿。自动摸切会放弃鸣牌与立直，和牌单独控制。": ["M cycles between automatic sorting, manual sorting and locked order. Drag to sort manually. The drawn tile stays on the right. Click to discard. Right-click to discard the drawn tile, pass or cancel. Choose a discard after declaring riichi. F flags a move. Space pauses. Hover over the center to compare scores. To call, choose a meld or select two tiles. Right-click once to cancel the first tile and again to pass. Fast and Turbo shorten pauses. Auto discard skips calls and riichi. Auto win remains independent.", "Mで自動理牌・手動理牌・固定を切り替えます。手動ではドラッグで並べ替え、ツモ牌は右端に残ります。左クリックで打牌、右クリックでツモ切り・パス・取消。リーチ後に宣言牌を選びます。Fでマーク、スペースで一時停止。中央にカーソルを合わせると点差を表示します。鳴きは候補または手牌2枚を選択。右クリックで選択を解除し、もう一度でパスします。高速設定では待ち時間が短くなります。自動ツモ切り中は鳴きとリーチを見送ります。自動和了は別設定です。"],
+ "松开摸切": ["Release to discard", "離してツモ切り"],
+ "松开跳过": ["Release to pass", "離してパス"],
+ "松开撤销": ["Release to cancel", "離して選択解除"],
+ "已取消": ["Cancelled", "キャンセル済み"],
+ "请手动选择和牌": ["Win available", "和了可能"],
+ "摸切与跳过": ["Discard draw / pass", "ツモ切り・パス"],
+ "右键松开": ["Right button release", "右ボタンを離す"],
+ "双击空白桌面": ["Double-click empty table", "卓の空き部分をダブルクリック"],
+ "两者皆可": ["Either gesture", "両方"],
+ "禁用快捷手势": ["Off", "無効"],
+ "防止误过和牌": ["Protect winning hands", "誤って和了を見送らない"],
+ "可以和牌，请手动选择": ["Win available. Choose an action manually.", "和了できます。手動で選択してください。"],
+ "按住右键移开即可取消。双击只在桌面空白处生效。": ["Drag away before releasing to cancel. Double-click only on an empty part of the table.", "右ボタンを押したまま動かすとキャンセル。ダブルクリックは卓の空き部分のみ有効です。"],
+ "自动摸切仅限本小局。立直后仅有摸切时自动出牌。": ["Auto discard resets each hand. After riichi, forced discards are automatic.", "自動ツモ切りは局ごとに解除されます。リーチ後、ツモ切りしかできないときは自動で進みます。"],
+ "M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。": ["M changes sorting. Left-click to discard. After riichi, choose the declaration tile. To call, select a meld or two tiles. Esc cancels the selection. F flags a move. Space pauses. Hover over the center to compare scores. Auto discard skips calls and riichi. Auto win is separate.", "Mで理牌方法を切り替えます。左クリックで打牌。リーチ後は宣言牌を選択。鳴きは候補または手牌2枚を選び、Escで選択解除。Fでマーク、スペースで一時停止。中央にカーソルを合わせると点差を表示します。自動ツモ切り中は鳴きとリーチを見送ります。自動和了は別設定です。"],
  "选择两台电脑都能访问的私人目录。将双向合并已完成牌谱、暗手、标记与个人笔记。只在本次点击时执行，旧记录不会被删除。": ["Choose a private folder accessible to both devices. This one-time sync merges finished matches, concealed hands, flags and personal notes both ways. Older records are kept.", "両方の端末で開ける専用フォルダーを選択してください。終了した対局、手牌、マーク、メモを今回のみ双方向に統合します。既存の牌譜は削除されません。"],
  "请选择 12 MB 内的 JPG、PNG 或 WebP": ["Choose a JPG, PNG or WebP up to 12 MB.", "12 MB以下のJPG・PNG・WebPを選択してください。"],
  "与 Miai 对局": ["Play Miai", "Miaiと対局"],
@@ -2490,7 +2506,81 @@ function hitHand(e,any=false){
  let hit=ray.intersectObject(batch,false)[0]?.instanceId??-1
  return any||pieces[hit]?.role==='hand'?hit:-1
 }
-let tapChoice=null
+let tapChoice=null,press=null,firstTap=null
+function clearPress(){
+ const g=press
+ press=null
+ if(g){clearTimeout(g.timer);g.tip?.remove()}
+ return g
+}
+function pressFeedback(g){
+ if(press!==g||g.button!==2||!sameDecision(g)||!gestureReady())return
+ const tip=g.tip??=document.createElement('div')
+ tip.className='pressTip'+(g.cancelled?' cancelled':'')
+ tip.textContent=g.cancelled?'已取消':branch||tapChoice?'松开撤销':V.options.hora&&settings.protectWin?'请手动选择和牌':V.options.none?'松开跳过':'松开摸切'
+ if(!tip.isConnected)document.body.append(tip)
+ tip.style.left=clamp(g.x,90,window.innerWidth-90)+'px'
+ tip.style.top=(g.y<52?g.y+22:g.y-42)+'px'
+}
+// Each gesture belongs to one decision. Crossing the drag threshold is irreversible.
+function cancelInput(){
+ const g=clearPress()
+ firstTap=tapChoice=null
+ if(g&&renderer.domElement.hasPointerCapture(g.id))renderer.domElement.releasePointerCapture(g.id)
+ if(rackDrag)releaseTile({pointerId:rackDrag.id},true)
+ if(V)refreshFinger()
+}
+function gestureReady(){
+ return V&&!busy&&!moving&&!pop.open&&!document.hidden&&!rackDrag&&
+   (playingReview||(!paused&&live?.waiting&&!live.summary))
+}
+function sameDecision(g){
+ return g&&g.view===V&&g.seq===live?.seq&&g.branch===branch&&g.review===playingReview&&g.blind===blind&&g.frame===idx
+}
+function shortcut(){
+ if(reel)return showFilm(reel.n-1)
+ if(playingReview&&!blind){
+  if(compared){compared='';paintTable(V);renderReport()}
+  else if(riView){riView=false;renderReport()}
+  else restoreStep()
+  return
+ }
+ if(tapChoice){cancelInput();return}
+ if(!branch&&V.options.hora&&settings.protectWin)return notify('可以和牌，请手动选择')
+ backAction()
+}
+function beginPress(e){
+ press={view:V,seq:live?.seq,branch,review:playingReview,blind,frame:idx,
+  id:e.pointerId,x:e.clientX,y:e.clientY,button:e.button,time:e.timeStamp}
+ if(e.button===2&&(!playingReview||blind)){
+  const g=press
+  g.timer=setTimeout(()=>pressFeedback(g),190)
+ }
+ renderer.domElement.setPointerCapture(e.pointerId)
+}
+function trackPress(e){
+ if(!press||press.id!==e.pointerId)return
+ if(!press.cancelled&&(Math.hypot(e.clientX-press.x,e.clientY-press.y)>14||e.buttons===3)){
+  press.cancelled=true
+  if(!playingReview||blind)pressFeedback(press)
+ }
+}
+function finishPress(e){
+ trackPress(e)
+ const g=press
+ if(!g||g.id!==e.pointerId)return
+ clearPress()
+ const rect=renderer.domElement.getBoundingClientRect()
+ if(g.cancelled||g.button!==e.button||!sameDecision(g)||!gestureReady()||
+    e.clientX<rect.left||e.clientX>=rect.right||e.clientY<rect.top||e.clientY>=rect.bottom){
+  firstTap=null;return
+ }
+ if(g.button===2){firstTap=null;shortcut();return}
+ if(hitHand(e,true)>=0||e.timeStamp-g.time>350){firstTap=null;return}
+ if(sameDecision(firstTap)&&e.timeStamp-firstTap.time<=350&&Math.hypot(g.x-firstTap.x,g.y-firstTap.y)<=14){
+  firstTap=null;shortcut()
+ }else firstTap=g
+}
 function touchPick(i){
  if(!canSelect(i)||moving)return
  if(tapChoice?.v===V&&tapChoice.branch===branch&&tapChoice.i===i&&tapChoice.seq===live?.seq){
@@ -2541,12 +2631,33 @@ function bindTable(){
  }
  requestAnimationFrame(poll)
  c.style.touchAction='none'
- c.onpointermove=e=>{if(rackDrag){dragTile(e);return}lastMove=e}
- c.onpointerup=e=>releaseTile(e)
- c.onlostpointercapture=c.onpointercancel=e=>releaseTile(e,true)
+ c.onpointermove=e=>{trackPress(e);if(rackDrag){dragTile(e);return}lastMove=e}
+ c.onpointerup=e=>{finishPress(e);releaseTile(e)}
+ c.onlostpointercapture=c.onpointercancel=e=>{
+  if(press?.id===e.pointerId){clearPress();firstTap=null}
+  releaseTile(e,true)
+ }
+ window.addEventListener('blur',cancelInput)
+ // Chorded buttons may not fire a second pointerdown.
+ c.addEventListener('mousedown',e=>{
+  if(e.buttons===3){clearPress();firstTap=null;if(rackDrag)releaseTile({pointerId:rackDrag.id},true)}
+ })
  c.onpointerleave=()=>{lastMove=null;focusWall();riverFocus(null);relativePoints(false);hover=-1;dirty=true}
- c.oncontextmenu=e=>{e.preventDefault();if(rackDrag){releaseTile({pointerId:rackDrag.id},true);return}if(reel)return showFilm(reel.n-1);if(playingReview&&!blind){if(compared){compared='';paintTable(V);renderReport()}else if(riView){riView=false;renderReport()}else restoreStep();return}backAction()}
- c.onpointerdown=e=>{if(e.button!==0||moving||rackDrag||!e.isPrimary)return;let i=hitHand(e,true);if(pieces[i]?.drop){seekDrop(pieces[i].drop);return}if(pieces[i]?.role!=='hand')i=-1;if(i>=0&&playingReview&&!blind){
+ c.oncontextmenu=e=>e.preventDefault()
+ c.onpointerdown=e=>{
+  if(e.button!==0)firstTap=null
+  if(!e.isPrimary||moving||rackDrag||press)return
+  if(e.button===2){
+   if(e.pointerType==='mouse'&&gestureReady()&&((playingReview&&!blind)||branch||settings.quick===0||settings.quick===2))beginPress(e)
+   return
+  }
+  if(e.button!==0)return
+  let i=hitHand(e,true)
+  if(i<0&&e.pointerType==='mouse'&&(!playingReview||blind)&&gestureReady()&&[1,2].includes(settings.quick)){
+   beginPress(e);return
+  }
+  firstTap=null
+  if(pieces[i]?.drop){seekDrop(pieces[i].drop);return}if(pieces[i]?.role!=='hand')i=-1;if(i>=0&&playingReview&&!blind){
   const k=compareKey(pieces[i].i)
   if(k)reviewCmd('compare',k)
   return
@@ -2725,7 +2836,7 @@ function transition(before,after,list,selected){
 }
 
 let live=null,previous=[],playingReview=false,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
-const settings={auto:false,noCall:false,win:false,sound:true,speed:1,cutLabelV2:false,...load('options',{}),auto:false}
+const settings={quick:0,protectWin:true,noCall:false,win:false,sound:true,speed:1,cutLabelV2:false,...load('options',{}),auto:false}
 const player=['自家','Miai A','Miai B','Miai C']
 const tools=$('#tools'),pop=$('#pop'),aside=$('#report'),actionBox=$('#actions')
 const btn=(cmd,label,cl='')=>'<button data-do="'+cmd+'" class="'+cl+'">'+label+'</button>'
@@ -2746,7 +2857,7 @@ async function api(op,args={}){
  const res=await fetch('/'+op,{method:'POST',body:JSON.stringify(args),headers:{'Content-Type':'application/json','X-Dojo':'1'}})
  const data=await res.json();if(!res.ok)throw Error(data.error||'连接中断');if(op!=='report'&&op!=='inspect')pruneRiver((data.game||data).view);return data
 }
-function dialog(html){tapChoice=null;pop.classList.remove('book');pop.innerHTML=html;pop.scrollTop=0;if(!pop.open)pop.showModal()}
+function dialog(html){cancelInput();pop.classList.remove('book');pop.innerHTML=html;pop.scrollTop=0;if(!pop.open)pop.showModal()}
 function closePop(){if(pop.classList.contains('book')&&!live&&!playingReview){if(J.page!=='home'){J.page='home';renderBook(0)}return}pop.close();if(!playingReview&&live?.summary)settled();else schedule()}
 function failure(err){
  if(spar){busy=false;clearTimeout(timeout);dialog('<h2>单局重打已暂停</h2>'+btn('exitTrain','返回复盘','strong'));return}
@@ -2759,7 +2870,7 @@ function sameDiscard(i,k){
  return a.tsumogiri?V.drawn&&i===V.cards.length-1:i===V.cards.indexOf(a.pai)
 }
 function keyFor(i){
- if(!V||i<0||!V.cards[i])return null
+ if(branch==='abort'||!V||i<0||!V.cards[i])return null
  const k=(branch==='reach'?'reach_dahai':'dahai')+':'+V.cards[i]+':'+Number(V.drawn&&i===V.cards.length-1)
  return V.options[k]?k:null
 }
@@ -2783,7 +2894,7 @@ function handInput(i){
  if(branch.startsWith('pair:')){branch='';choose(opts[0]);return}
  clearTimeout(timeout);branch='pair:'+i;paintTable(V);renderActions()
 }
-function canSelect(i){return !pop.open&&(playingReview?blind:live?.waiting&&!busy&&!paused)&&(!!keyFor(i)||manualCandidates(i).length>0)}
+function canSelect(i){return branch!=='abort'&&!pop.open&&(playingReview?blind:live?.waiting&&!busy&&!paused)&&(!!keyFor(i)||manualCandidates(i).length>0)}
 function optTitle(k,a,full=false){
  const t=a?.type||k
  if(t==='dahai'||t==='reach_dahai')return (t==='reach_dahai'?'立直 ':'')+sprite(a.pai)+(a.tsumogiri?' 摸切':' 手切')
@@ -2825,8 +2936,9 @@ function renderTools(){
  $('#restart').hidden=!live||live.done||!!spar||playingReview
  const toggles=[['noCall','鸣无','N'],['win','自动和牌','H'],['auto','自动摸切','T']]
  tools.innerHTML=(spar?btn('exitTrain','← 复盘','strong')+btn('undo','撤回','border')+btn('lines','原线对比',spar.lines?'on':'border')+'<b class="compact">'+(live.original?'原山重打':'模拟余山')+'</b>':'<b>四麻半庄</b>')+btn('rack',rackTitle(),rackMode()?'on':'')+btn('speed',['录像节奏','快练','极速'][settings.speed]+' ▾')+btn('pause',paused?'继续':'暂停')+(live?.prev&&!spar?btn('lastEnd','上局结算','compact'):'')+(spar?'':btn('mark',marked.has(markedId())?'已标记':'标记此手','compact'))+'<div class="flex"></div><span class="who muted">'+(live?.botErrors?'备用动作 '+live.botErrors+' 次':paused?'已暂停':live?.waiting&&!busy?'轮到你了':'')+'</span>'+'<div class="shortcuts">'+toggles.map(([k,n,h])=>btn('toggle:'+k,n+' <kbd>'+h+'</kbd>',settings[k]?'on':'')).join('')+'</div>'
+ if(spar)tools.querySelector('[data-do="undo"]').disabled=!canUndo()&&!busy
 }
-function setMode(reviewing){queueMicrotask(refreshFinger);
+function setMode(reviewing){cancelInput();queueMicrotask(refreshFinger);
  stopFilm()
  clearCut()
  if(!reviewing)$('#identity').textContent='雀研　·　Miai 2612　下家 A · 对家 B · 上家 C';playingReview=reviewing;branch='';blind=false;compared='';clearTimeout(timeout)
@@ -2839,18 +2951,23 @@ function drawLive(){
  if(live?.summary){settled();return}
  schedule()
 }
+function autoKey(){
+ if(!live||playingReview||paused||busy||moving||pop.open||live.summary||branch||rackDrag||document.hidden)return
+ if(!live.waiting)return null
+ const o=live.view.options
+ if(o.hora)return settings.win?'hora':undefined
+ if(o.none)return settings.noCall||settings.auto?'none':undefined
+ const keys=Object.keys(o)
+ if(live.view.reach[0]?keys.length===1:settings.auto)
+  return keys.find(k=>k.startsWith('dahai:')&&k.endsWith(':1'))
+}
 function schedule(){
  clearTimeout(timeout)
- if(playingReview||paused||busy||pop.open||!live||live.summary||branch)return
- let k=null
- if(live.waiting){
-  const o=live.view.options,keys=Object.keys(o),pass=keys.includes('none'),locked=live.view.reach[0]
-  if(o.hora&&settings.win)k='hora'
-  else if(pass&&!o.hora&&(settings.noCall||settings.auto))k='none'
-  else if(!pass&&!o.hora&&(settings.auto||!spar&&locked&&keys.length===1))k=keys.find(x=>x.startsWith('dahai:')&&x.endsWith(':1'))
-  if(!k)return
- }
- timeout=setTimeout(()=>step(k,true),live.waiting?[180,65,8][settings.speed]:0)
+ const k=autoKey(),turn=live,seq=live?.seq
+ if(k===undefined)return
+ timeout=setTimeout(()=>{
+  if(live===turn&&live.seq===seq&&autoKey()===k)step(k,true)
+ },turn.waiting?[180,65,8][settings.speed]:0)
 }
 const flowStats={stall:[],draws:[],click:[]}
 function timing(kind,t){const v=flowStats[kind];v.push(Math.round(t));if(v.length>120)v.shift()}
@@ -2927,8 +3044,8 @@ async function step(k,automatic=false){
    if(live.summary)paintTable(live.view)
    renderTools();askRestart();return
   }
-  if(spar?.rewind){spar.rewind=false;await undoChoice();return}
   if(spar?.quit){await exitTrain();return}
+  if(spar?.rewind){spar.rewind=false;await undoChoice();return}
   if(live.blocked&&!live.summary&&live.blocked.choice!=='none')notify(claimInfo(live.blocked))
   if(live.summary)drawLive()
   else{renderTools();renderActions();schedule();dirty=true}
@@ -2947,7 +3064,7 @@ function backAction(){
  else if(V?.drawn)choose(keyFor(V.cards.length-1))
 }
 function settled(){
- clearCut();clearTimeout(timeout)
+ settings.auto=false;renderTools();clearCut();clearTimeout(timeout)
  finalView(live.summary,spar?'practice':live.done?'end':'live')
 }
 const reason={kyushu_kyuhai:"九种九牌",sanchaho:"三家和流局",suukansanra:"四杠散了",sufuurenta:"四风连打",suucha_riichi:"四家立直",nagashimangan:"流局满贯",exhaustive_draw:'荒牌流局',kyuushu:'九种九牌',four_winds:'四风连打',four_riichis:'四家立直',four_kans:'四杠散了',three_rons:'三家和流局'}
@@ -2982,8 +3099,8 @@ async function newMatch(restart=false){
    save('marks',Array.from(marked))
    for(const k of orderCache.keys())if(k.startsWith('match-layout-'+oldId+'-'))orderCache.delete(k)
    if(load('recent-layout',{})?.key?.startsWith('match-layout-'+oldId+'-'))save('recent-layout',{})
-   settings.auto=false
   }
+  settings.auto=false
   live=fresh
   bookOrigin='';queueItem=null;++reportRequest;ahead=null;lastBeat=0;afterCall=false;clickSlot=-1;clearCut()
   pop.close();paused=false;history.replaceState(null,'',location.pathname)
@@ -2992,8 +3109,8 @@ async function newMatch(restart=false){
  }catch(e){failure(e)}finally{restarting=false}
 }
 function options(){
- const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((k==='speed'?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
- dialog('<div class="line"><h2>牌桌设置</h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',['录像节奏','快练','极速'])+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换自动、手动、锁定排列。手动模式拖动暗手，摸牌留在右侧。左键出牌，右键摸切、跳过或撤销。立直后选宣言牌。F 标记此手，空格暂停。中盘悬停看点差。鸣牌时可点组合按钮，或直接点手中两张牌。右键撤销第一张，再右键跳过。录像节奏保留观察时间，快练和极速缩短停顿。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
+ const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
+ dialog('<div class="line"><h2>牌桌设置</h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',['录像节奏','快练','极速'])+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
 }
 function changePrefs(){
  floor.material.color.set(feltInk());U.reverse.value.set(backInk());resize();if(V)paintTable(V)
@@ -3029,8 +3146,10 @@ async function command(s){
  if(skinBefore&&(id==='skinApply'||id==='skinCancel')){exitSkin(id==='skinApply');return}
  if(id==='settings'){options();return}
  if(id==='toggle'){
+  if(val==='auto'&&(!live||live.summary||playingReview))return
+  cancelInput()
   settings[val]=!settings[val];save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings)
-  if(['sound','cutLabelV2'].includes(val)){options();if(V)paintTable(V)}
+  if(['sound','cutLabelV2','protectWin'].includes(val)){options();if(V)paintTable(V)}
   else{renderTools();schedule()}return
  }
  if(id==='expand'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();return}
@@ -3039,15 +3158,15 @@ async function command(s){
  if(id==='new'){await newMatch();return}
  if(id==='restart'){askRestart();return}
  if(id==='restartNow'){await newMatch(true);return}
- if(id==='continue'){pop.close();paused=false;await step(null);return}
+ if(id==='continue'){settings.auto=false;pop.close();paused=false;await step(null);return}
  if(id==='analyze'){await openReport(live.id);return}
  if(id==='review'&&playingReview){overview();return}
  if(id==='past'||id==='review'){if(busy){notify('当前动作完成后可打开记录');return}await library(id==='review'?'games':'trend');return}
  if(id==='play'){if(!playingReview)return;history.replaceState(null,'',location.pathname);pop.close();if(live){setMode(false);drawLive()}else await newMatch();return}
- if(id==='pause'&&!playingReview){paused=!paused;renderTools();renderActions();schedule();return}
+ if(id==='pause'&&!playingReview){cancelInput();paused=!paused;renderTools();renderActions();schedule();return}
  if(id==='speed'){settings.speed=(settings.speed+1)%3;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);renderTools();schedule();return}
- if(id==='mark'){if(busy||!live?.waiting)return notify('请在自己的决策点标记');let k=markedId();marked.has(k)?marked.delete(k):marked.add(k);save('marks',Array.from(marked));renderTools();return}
- if(id==='group'){clearTimeout(timeout);branch=val;renderActions();paintTable(V);return}
+ if(id==='mark'){if(spar)return;if(busy||!live?.waiting)return notify('请在自己的决策点标记');let k=markedId();marked.has(k)?marked.delete(k):marked.add(k);save('marks',Array.from(marked));renderTools();return}
+ if(id==='group'){cancelInput();clearTimeout(timeout);branch=val;renderActions();paintTable(V);return}
  if(id==='pick'){choose(val);return}
  if(id==='back'){backAction();return}
  await reviewCmd(id,val)
@@ -3059,12 +3178,16 @@ async function init(){
   document.addEventListener('click',e=>{let b=e.target.closest('[data-do]');if(b&&!b.disabled)command(b.dataset.do).catch(failure)})
   pop.oncancel=e=>{e.preventDefault();if(skinBefore)return exitSkin(false);if(restarting)return;if(pop.classList.contains('book')&&live&&!playingReview){pop.close();drawLive();return}++reportRequest;closePop();renderActions()}
   document.onkeydown=e=>{
-   if(skinBefore)return; if(spar&&e.ctrlKey&&e.key.toLowerCase()==='z'&&!e.repeat){e.preventDefault();undoChoice();return}
-   if(pop.open||rackDrag||e.target.matches('textarea,input,select')||e.ctrlKey||e.metaKey||e.altKey)return
+   if(skinBefore||pop.open||rackDrag||e.target.matches('textarea,input,select,[contenteditable=true]'))return
+   if(spar&&e.ctrlKey&&e.key.toLowerCase()==='z'&&!e.repeat){e.preventDefault();undoChoice();return}
+   if(e.ctrlKey||e.metaKey||e.altKey)return
+   if(e.key==='Escape'&&!e.repeat&&(press||tapChoice||branch||(firstTap&&e.timeStamp-firstTap.time<=350))){
+    e.preventDefault();cancelInput();if(branch)backAction();return
+   }
    if(playingReview&&reviewKey(e))return
    if(e.repeat)return
    const k=e.key.toLowerCase()
-   if(k==='escape'){if(spar&&!branch)exitTrain();else backAction();return}
+   if(k==='escape'){if(spar)exitTrain();return}
    if(playingReview)return
    let cmd={m:'rack',n:'toggle:noCall',t:'toggle:auto',h:'toggle:win',f:'mark',' ':'pause'}[k]
    if(cmd){e.preventDefault();command(cmd)}
@@ -3075,11 +3198,14 @@ async function init(){
    if(e.target.id==='clothFile'){importCloth(e.target.files[0]);return}
    const part=e.target.dataset.part
    if(part&&skinBefore){if(part==='mat'&&photo)photo.enabled=false;parts[part]=+e.target.value;if(part==='mat')pref.cloth=0;if(part==='shell')pref.back=0;skinPanel();applySkin();return}
-   let k=e.target.dataset.opt;if(k){if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;(k==='speed'?settings:pref)[k]=+e.target.value;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);changePrefs()}}
+   let k=e.target.dataset.opt;if(k){if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;(['quick','speed'].includes(k)?settings:pref)[k]=+e.target.value;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);changePrefs()}}
   const data=await api('state');sample=data.sample;previous=data.past;live=data.game;marked=new Set(load('marks',[]))
   await syncStudy()
   setInterval(()=>{if(!document.hidden&&!busy&&!moving&&document.activeElement?.id!=='note')syncStudy()},30000)
-  document.addEventListener('visibilitychange',()=>{if(!busy)syncStudy()})
+  document.addEventListener('visibilitychange',()=>{
+   cancelInput();clearTimeout(timeout)
+   if(!document.hidden){if(!busy)syncStudy();schedule()}
+  })
   $('#waiting').hidden=true;started=true
   if(location.hash==='#sample'&&sample)await openReport('sample')
   else {
@@ -3673,6 +3799,7 @@ function handSlots(v){
  return arr
 }
 function cycleRack(){
+ cancelInput()
  if(playingReview||busy||!V||branch||rackDrag)return
  const mode=(rackMode()+1)%3
  if(!mode)stashRack(V,[])
@@ -3873,17 +4000,18 @@ function refreshLines(){
  aside.hidden=!spar.lines
  if(spar.lines){aside.innerHTML=linesPanel();aside.scrollTop=aside.scrollHeight}
 }
+function canUndo(){return !!(live?.canUndo??live?.branchLog?.length)}
 async function undoChoice(){
  if(!spar)return
  if(busy){spar.rewind=true;return}
- if(!live.branchLog?.length)return notify('已经在重打起点')
+ if(!canUndo()){if(!pop.open)drawLive();return notify('已经在重打起点')}
  busy=true;clearTimeout(timeout)
  try{
   const restored=await api('undo',{id:live.id,seq:live.seq})
   ahead=null;paused=false;branch='';clickSlot=-1;clearCut()
   settings.auto=settings.noCall=settings.win=false
   live=restored;pop.close();busy=false;drawLive();notify('已退回上一次选择 · 自动操作已关闭')
- }catch(e){busy=false;notify(e.message)}
+ }catch(e){busy=false;notify(e.message);schedule()}
 }
 
 
@@ -4021,7 +4149,7 @@ function finalView(s,mode){
  }
  html+=rows
  if(training)html+='<details class="lineResult"><summary>原线对比 · 查看两条路线与得失</summary>'+linesPanel(true)+'</details>'
- const next=review?btn('close','返回牌局','strong'):training?(live.branchLog?.length?btn('undo','撤回一步','border'):'')+btn('retrain','再次重打','border')+btn('exitTrain','返回复盘','strong'):gameEnd?btn('analyze','整场复盘','border')+btn('new','再来一场 →','strong'):btn('continue','确认 · 下一局 →','strong')
+ const next=review?btn('close','返回牌局','strong'):training?(canUndo()?btn('undo','撤回一步','border'):'')+btn('retrain','再次重打','border')+btn('exitTrain','返回复盘','strong'):gameEnd?btn('analyze','整场复盘','border')+btn('new','再来一场 →','strong'):btn('continue','确认 · 下一局 →','strong')
  dialog('<div class="resultPanel'+(review?'':' settleIn')+'">'+html+'<div class="endActions">'+(mode==='live'?btn('restart','重开半庄'):'')+next+'</div></div>')
 }
 function canReveal(){return playingReview&&!blind&&observed()?.peek&&observed()?.view===V}
@@ -4106,7 +4234,7 @@ async function exitTrain(restart=false){
  clearTimeout(timeout);pop.close();live=st.main;paused=st.paused;ahead=st.ahead
  settings.auto=st.auto;settings.win=st.win;settings.noCall=st.noCall
  spar=null;document.body.classList.remove('training')
- await api('drop',{id:old}).catch(()=>{})
+ api('drop',{id:old}).catch(()=>{})
  setMode(true);$('#identity').textContent='本地半庄 · '+report.id
  showFrame(idx,st.stage)
  if(restart)await startTrain()
@@ -4338,6 +4466,7 @@ function openList(){
 }
 function reviewKey(e){
  const k=e.key.toLowerCase()
+ if(blind&&k!=='escape'){if([' ','arrowleft','arrowright','arrowup','arrowdown','home','end'].includes(k))e.preventDefault();return true}
  if(k==='arrowleft'||k==='arrowright'){e.preventDefault();stepReview(k==='arrowleft'?-1:1,e.shiftKey);return true}
  if(e.repeat)return true
  if(!blind&&['o','w'].includes(k)){command(k==='o'?'revealHand':'revealWall');return true}
@@ -4391,12 +4520,13 @@ function buildRail(){
  tools.querySelector('[data-do="list"]').title='打开列表 · L'
  railFor=report
 }
-let lastWheel=0,deltaWheel=0
+let lastWheel=-Infinity,lastWheelEvent=-Infinity,deltaWheel=0
 $('#game').addEventListener('wheel',e=>{
  if(!playingReview||pop.open||e.ctrlKey||e.metaKey||blind)return
  e.preventDefault()
  const now=performance.now()
- if(now-lastWheel>200||Math.sign(e.deltaY)!==Math.sign(deltaWheel))deltaWheel=0
+ if(now-lastWheelEvent>200||Math.sign(e.deltaY)!==Math.sign(deltaWheel))deltaWheel=0
+ lastWheelEvent=now
  deltaWheel+=e.deltaY*(e.deltaMode?35:1)
  if(Math.abs(deltaWheel)<60||now-lastWheel<85)return
  stepReview(Math.sign(deltaWheel),e.shiftKey);lastWheel=now;deltaWheel=0
