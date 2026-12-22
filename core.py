@@ -1,0 +1,268 @@
+"""Local 4-player match. Public frames are built from the seat's view only."""
+import os,sys,secrets,json,time,math,uuid,traceback
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+here=Path(__file__).resolve().parent
+
+
+from riichienv import RiichiEnv,GameRule,GameType,ActionType
+root=Path(os.environ.get('DOJO_MIKIRI',here/'.runtime')).resolve()
+sys.path.insert(0,str(root/'code'))
+from mikiri_runtime import MikiriLibrary
+lib=MikiriLibrary(root/'bin/libmikiri_c.dll')
+model=lib.load_file(root/'weights/riichi-4p-2612.safetensors')
+# Review workers yield to AI seats. Resume during human thinking time and hand breaks.
+pool=ThreadPoolExecutor(max_workers=2)
+resume_at=0
+def yield_for_table(stop):
+ while not stop.is_set():
+  if time.monotonic()>=resume_at:return
+  stop.wait(.045)
+lanes={j:ThreadPoolExecutor(max_workers=1) for j in range(4)}
+def advance(reader,end,history):
+ if reader.n==end:return []
+ res=reader.s.feed(masked(history[reader.n:end],reader.i))
+ reader.n=end
+ return [key(x['mjai']) for x in res.get('top_k',[])]
+def warm(reader,end,history):
+ try:return advance(reader,end,history)
+ except Exception:
+  reader.close();reader.s=model.new_mjai_session(seat=reader.i,bot=reader.bot,top_k=48);reader.n=0
+  return advance(reader,end,history)
+tableNames=['自家','Miai A','Miai B','Miai C']
+def tile(n):
+ if n>=108:return 'ESWNPFC'[n//4-27]
+ return str(n//4%9+1)+'mps'[n//36]+('r' if n in (16,52,88) else '')
+def key(a):
+ t=a['type']
+ if t in ('dahai','reach_dahai'):return t+':'+a['pai']+':'+str(int(a['tsumogiri']))
+ if t in ('pon','chi','daiminkan','ankan'):return t+':'+','.join(sorted(a['consumed']))
+ if t=='kakan':return t+':'+a['pai']
+ return t
+def masked(events,i):
+ out=[]
+ for a in events:
+  t=a['type']
+  if t=='start_game':a=dict(type=t,id=i,names=a.get('names',tableNames))
+  if t=='start_kyoku':a={**a,'tehais':[h if j==i else ['?']*13 for j,h in enumerate(a['tehais'])]}
+  if t=='tsumo' and a['actor']!=i:a={**a,'pai':'?'}
+  out.append(a)
+ return out
+def legal(e,i):
+ out={}
+ def save(a,first=None,env=e):
+  ev=json.loads(a.to_mjai());k=ev['type']
+  ev['actor']=i
+  if k=='dahai':
+   ev.update(tsumogiri=a.tile==env.drawn_tile)
+   if first is not None:ev['type']='reach_dahai'
+  elif k=='hora':
+   selfdraw=a.action_type==ActionType.TSUMO
+   ev.update(target=i if selfdraw else env.last_discard[0],pai=tile(env.drawn_tile if selfdraw else env.last_discard[1]))
+  elif k in ('chi','pon','daiminkan'):ev['target']=env.last_discard[0]
+  out.setdefault(key(ev),(ev,[first,a] if first is not None else [a]))
+ for a in e._get_legal_actions(i):
+  if a.action_type==ActionType.RIICHI:
+   c=e.clone();c.step({i:a})
+   for b in c._get_legal_actions(i):save(b,a,c)
+  else:save(a)
+ if not out:raise RuntimeError('no actions for seat '+str(i))
+ return out
+class Reader:
+ def __init__(self,i,bot):
+  self.i=i;self.bot=bot;self.n=0;self.s=model.new_mjai_session(seat=i,bot=bot,top_k=48)
+ def run(self,history,review=False):
+  feed=masked(history[self.n:],self.i)
+  if not feed:raise ValueError('empty prefix')
+  if review and len(feed)>1:self.s.feed(feed[:-1]);feed=feed[-1:]
+  r=self.s.feed(feed,with_outcome=review);self.n=len(history)
+  if not r.get('top_k'):raise ValueError('missing top_k '+str(r)[:160])
+  if not review:return [key(x['mjai']) for x in r['top_k']]
+  scale=lib.scoring(4,self.bot).pt(r['temperature'])
+  z=max(x['logit'] for x in r['top_k'])
+  rows=[(key(x['mjai']),math.exp(x['logit']-z),scale*(x['logit']-z)) for x in r['top_k']]
+  lo,hi=model.info.value_support
+  val=lib.scoring(4,self.bot).pt(sum(p*(lo+j*(hi-lo)/(model.info.value_bins-1)) for j,p in enumerate(r['value_probs'])))
+  baseline=val-sum(w*l for _,w,l in rows)/sum(w for _,w,_ in rows)
+  return {k:[w,l,baseline+l] for k,w,l in rows}
+ def close(self):
+  if self.s:self.s.close();self.s=None
+def analyze(history,bot,items,seat,stop):
+ result=[];r=Reader(seat,bot)
+ try:
+  for idx,at in items:
+   yield_for_table(stop)
+   if stop.is_set():break
+   try:result.append([idx,r.run(history[:at],True)])
+   except Exception as er:
+    result.append([idx,{'error':str(er)[:110]}]);r.close();r=Reader(seat,bot)
+ finally:r.close()
+ return result
+def fmtRound(h):return '东南西北'['ESWN'.index(h['bakaze'])]+'一二三四'[h['kyoku']-1]+'局'
+def visible(history):
+ rivers=[[] for _ in range(4)];melds=[[] for _ in range(4)];pending=set();last=None
+ for a in history[2:]:
+  t=a['type'];i=a.get('actor')
+  if t=='reach':pending.add(i)
+  if t=='dahai':
+   rivers[i].append([a['pai'],i in pending]);pending.discard(i);last=i
+  elif t in ('chi','pon','daiminkan'):
+   j=a['target']
+   if rivers[j].pop()[1]:pending.add(j)
+   melds[i].append(dict(a));last=None
+  elif t=='ankan':melds[i].append(dict(a));last=None
+  elif t=='kakan':
+   for m in melds[i]:
+    if m['type']=='pon' and m['pai'].rstrip('r')==a['pai'].rstrip('r'):
+     m['added']=a['pai'];break
+   last=None
+ return rivers,melds,last
+def setup(seed):
+ e=RiichiEnv(game_mode=GameType.YON_HANCHAN,rule=GameRule.default_tenhou(),seed=seed)
+ e.reset(oya=0)
+ return e
+class Match:
+ def rel(self,i):
+  return (i-self.seat)%4 if i in range(4) else i
+ def rotate(self,x):
+  return list(x[self.seat:])+list(x[:self.seat])
+ def event(self,a):
+  if a is None:return None
+  r=dict(a)
+  for k in ('actor','target','oya'):
+   if k in r:r[k]=self.rel(r[k])
+  for k in ('scores','deltas','tehais','tenpais'):
+   if isinstance(r.get(k),list) and len(r[k])==4:r[k]=self.rotate(r[k])
+  return r
+ def __init__(self,seed=None,review=True,seat=None,env=None,prior=None,original=None):
+  self.seat=(secrets.randbelow(4) if seed is None else 0) if seat is None else seat
+  assert self.seat in range(4)
+  self.names=[tableNames[self.rel(i)] for i in range(4)]
+  self.id=uuid.uuid4().hex[:12];self.seed=seed if seed is not None else secrets.randbits(32)
+  self.review=review; self.e=env if env is not None else setup(self.seed);self.decks={};self.frames=[];self.results=[];self.jobs=[];self.readers={};self.botErrors=[];self.choices=[];self.hold=False;self.seq=0
+  self.work={};self.enabled=True;self.motion=[];self.blocked=None
+  self.review_stop=Event()
+  self.log=self.e.mjai_log;self.openHand(self.log[1:],prior,original);self.prepare();self.queue()
+ def openHand(self,events,prior=None,original=None):
+  self.close()
+  self.h=events[0];self.history=[{'type':'start_game','names':self.names}]+events
+  self.readers={i:Reader(i,self.names[i][-1]) for i in range(4) if i!=self.seat}
+  self.startIndex=len(self.frames);self.handActs=[];e=self.e
+  if original is None:
+   hands=e.hands;hands[e.oya].remove(e.drawn_tile)
+   self.wall=[n for a,b in [(0,4),(4,8),(8,12),(12,13)] for j in range(4) for n in hands[(e.oya+j)%4][a:b]]+[e.drawn_tile]+list(reversed(e.wall))
+  else:self.wall=original;self.handActs=prior
+  self.decks[str(len(self.results))]=self.wall
+  self.pending=[]
+ def queue(self):
+  if not self.enabled or self.e.done():return
+  for i,reader in self.readers.items():
+   self.work[i]=lanes[i].submit(warm,reader,len(self.history),self.history)
+ def close(self):
+  for i,r in self.readers.items():lanes[i].submit(r.close)
+  self.work={};self.readers={}
+ def abandon(self):
+  self.enabled=False
+  self.review_stop.set()
+  for _,f in self.jobs:f.cancel()
+  self.jobs.clear()
+  for f in self.work.values():f.cancel()
+  self.close()
+ def prepare(self):
+  self.opts={i:legal(self.e,i) for i in self.e.active_players} if not self.e.done() else {}
+  self.actionable=self.seat in self.opts and not (len(self.opts[self.seat])==1 and 'none' in self.opts[self.seat])
+ def view(self):
+  e=self.e
+  if self.hold:return self.lastView
+  h=self.h;rs,ms,last=visible(self.history)
+  cards=sorted(e.hands[self.seat]);drawn=e.drawn_tile is not None and e.drawn_tile in cards
+  if drawn:cards.remove(e.drawn_tile);cards.append(e.drawn_tile)
+  return dict(handNo=len(self.results),round=fmtRound(h),dealer=self.rel(h['oya']),scores=self.rotate(e.scores()),honba=h['honba'],sticks=e.riichi_sticks,reach=self.rotate(e.riichi_declared),drawn=drawn,drawSeat=next((self.rel(a['actor']) if a['type']=='tsumo' else -1 for a in reversed(self.history) if a['type'] in ('tsumo','chi','pon','dahai','kakan','ankan','daiminkan')),-1),cards=list(map(tile,cards)),sizes=self.rotate(list(map(len,e.hands))),rivers=self.rotate(rs),melds=[[self.event(a) for a in row] for row in self.rotate(ms)],last=self.rel(last),left=len(e.wall)-14,dora=list(map(tile,e.dora_indicators)),turn=sum(a['type']=='dahai' and a['actor']==self.seat for a in self.history)+1,active=self.rel(e.current_player),options={k:self.event(v[0]) for k,v in self.opts.get(self.seat,{}).items()} if self.actionable else {},incoming=self.event(self.history[-1]) if self.history[-1]['type'] in ('dahai','ankan','kakan') else None)
+ def status(self):
+  return dict(id=self.id,seq=self.seq,blocked=self.blocked,motion=[self.event(a) for a in self.motion],view=self.view(),done=self.e.done(),prev=self.results[-1] if self.results and not self.hold else None,summary=self.results[-1] if self.hold else None,waiting=self.actionable and not self.hold,botErrors=len(self.botErrors),handCount=len(self.results))
+ def bot(self,i,opts):
+  if len(opts)==1:return next(iter(opts))
+  try:
+   for k in self.work[i].result():
+    if k in opts:return k
+   raise ValueError('no matching action')
+  except Exception as err:
+   self.botErrors.append((len(self.results),self.seq,i,str(err)))
+   print('BOT ERROR',self.botErrors[-1],flush=True)
+   lanes[i].submit(self.readers[i].close);self.readers[i]=Reader(i,'ABC'[self.rel(i)-1])
+   return next((k for k in opts if k=='hora' or k=='none' or k.endswith(':1') and k.startswith('dahai')),next(iter(opts)))
+ def step(self,human=None,replay=None):
+  global resume_at
+  self.blocked=None
+  if self.hold:
+   if self.e.done():raise ValueError('finished')
+   self.hold=False;self.seq+=1;self.motion=[];resume_at=time.monotonic()+.28;return
+  if self.actionable and human not in self.opts[self.seat] and replay is None:raise ValueError('illegal action')
+  resume_at=time.monotonic()+.38
+  action={};chosen={};follow=None
+  prev=self.view()
+  for i,opts in self.opts.items():
+   k=replay[i] if replay is not None else (self.bot(i,opts) if i!=self.seat else (human if self.actionable else 'none'))
+   chosen[i]=k
+   o,acts=opts[k];action[i]=acts[0]
+   if len(acts)==2:follow={i:acts[1]}
+  if not action:raise RuntimeError('no active players')
+  self.choices.append(chosen)
+  n=len(self.log)
+  for part in (action,follow):
+   if part is not None:self.e.step(part);self.handActs.append(part)
+  self.log=self.e.mjai_log;evs=self.log[n:]
+  if not evs:raise RuntimeError('empty advance')
+  if self.actionable:
+   k=chosen[self.seat];a=self.opts[self.seat][k][0]
+   interrupted=a['type'] in ['pon','chi','daiminkan','hora'] and not any(x.get('actor')==self.seat and x['type']==a['type'] for x in evs)
+   if k=='none':
+    if any(x.get('reason') in ('three_rons','sanchaho') for x in evs):interrupted=True
+    order={'hora':3,'daiminkan':2,'pon':2,'chi':1}
+    claim=max([order.get(v['type'],0) for v in evs]+[0])
+    if claim and any(order.get(x[0]['type'],0)<claim for k2,x in self.opts[self.seat].items() if k2!='none'):interrupted=True
+   if interrupted:
+    from handlab import blocked
+    self.blocked=blocked(evs,self.seat,k)
+   self.frames.append(dict(seq=self.seq,view=prev,chosen=k,at=len(self.history),skip=interrupted,blocked=self.blocked))
+  self.seq+=1;self.lastView=prev
+  start=next((i for i,a in enumerate(evs) if a['type']=='start_kyoku'),len(evs))
+  self.motion=[{k:a[k] for k in ('type','actor','target','tsumogiri') if k in a} for a in evs[:start] if a['type'] in ('reach','dahai','pon','chi','tsumo','daiminkan','ankan','kakan','hora','ryukyoku')]
+  self.history+=evs[:start]
+  ended=any(a['type'] in ['hora','ryukyoku'] for a in evs)
+  if ended:
+   resume_at=0
+   self.settle();self.hold=True
+   if start<len(evs):self.openHand(evs[start:])
+   else:self.close()
+  self.prepare()
+  self.queue()
+ def settle(self):
+  h=self.h;e=self.e
+  items=[(i,self.frames[i]['at']) for i in range(self.startIndex,len(self.frames)) if not self.frames[i]['skip']]
+  if self.review:
+   for b in 'ABC':self.jobs.append((b,pool.submit(analyze,self.history,b,items,self.seat,self.review_stop)))
+  info=[];detail={};verified=None
+  try:
+   replay=RiichiEnv(game_mode=GameType.YON_IKKYOKU,rule=GameRule.default_tenhou(),seed=1)
+   replay.reset(oya=h['oya'],wall=self.wall,round_wind='ESWN'.index(h['bakaze']),scores=h['scores'],honba=h['honba'],kyotaku=h['kyotaku'])
+   for a in self.handActs:replay.step(a)
+   if replay.scores()==e.scores() or e.done():
+    verified=replay
+    detail={i:dict(han=w.han,fu=w.fu,yaku=[x.name for x in w.yaku_list()]) for i,w in replay.win_results.items()}
+  except Exception as exc:print('YAKU',exc,flush=True)
+  for a in self.history:
+   if a['type'] in ['hora','ryukyoku']:info.append({**a,**detail.get(a.get('actor'),{})})
+  self.results.append(dict(round=fmtRound(h),honba=h['honba'],before=self.rotate(h['scores']),scores=self.rotate(e.scores()),ranks=self.rotate(e.ranks()),events=[self.event(a) for a in info],handNo=len(self.results)))
+  from handlab import public_end
+  public_end(self.results[-1],self.history,self.seat,verified)
+  if self.blocked:self.results[-1]['blocked']=self.blocked
+ def collect(self):
+  remaining=[]
+  for b,future in self.jobs:
+   if future.done():
+    for i,d in future.result():self.frames[i].setdefault('models',{})[b]=d
+   else:remaining.append((b,future))
+  self.jobs=remaining
+  return len(remaining)

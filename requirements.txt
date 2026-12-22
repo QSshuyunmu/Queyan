@@ -1,0 +1,3 @@
+riichienv==0.4.12
+numpy==2.4.6
+qrcode==8.2

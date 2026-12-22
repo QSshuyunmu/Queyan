@@ -1,0 +1,58 @@
+# 雀研 · Queyan
+
+在 Windows 本地练习日式四人麻将。和三位 Miai 对手打半庄，结束后逐手比较不同策略，把值得再想一次的局面留下来。
+
+![雀研空历史环境下的新对局](preview.png)
+
+## 开始使用
+
+在仓库上方点击 **Code → Download ZIP**，解压后进入含有 `setup.cmd` 的文件夹。
+
+1. 安装 Windows x64 版 Python 3.11，包含 Python Launcher 和 pip。用终端运行 `py -3.11 --version` 确认。需要支持 WebGL 的现代浏览器。
+2. 在可写目录中运行 `setup.cmd`。首次安装需联网，从 PyPI 安装 Python 依赖，并从上游下载 Mikiri v2612 运行库、配置、许可证、Python 绑定及约 51 MB 的四麻权重。安装器校验上游引擎与权重的 SHA-256。
+3. 双击 `play.cmd`，浏览器会打开 http://127.0.0.1:18687/ 。之后本地运行无需云端推理。默认仅本机访问，请勿转发服务端口。
+4. 若需检测安装，在源码目录运行 `.venv\Scripts\python.exe -B smoke.py`。测试以固定种子开局，检查三种策略的候选动作，不读取个人历史。
+
+## 练习流程
+
+打开首页后选择新半庄，或继续上次未完成的对局。仅用于离线练习与赛后复盘。
+
+- 点击手牌出牌，右键摸切或跳过。F 标记当前决策，空格暂停。先完成整场，再看模型意见。
+- 从成长记录选择已完成的半庄。可以比较 A、B、C 的候选，逐动作查看牌河，揭示暗手与牌山，从决策点重打或撤回。
+- 三种策略共享同一份四麻权重，采用不同的顺位偏好。模型意见相互关联，分差估计不保证等于实际收益。没有完整牌山的旧谱使用模拟余山。
+- 外观可整套切换或混搭。开门位置为示意。项目是独立练习工具，未接入任何在线对局平台。
+
+## 数据与隐私
+
+默认数据目录为 `%LOCALAPPDATA%\Queyan\records`。日志位于上一级。未完成对局、已完成牌谱及批注会落盘，部分偏好与批注也使用浏览器本地存储。升级前备份整个数据目录和浏览器数据。仅导入可信来源的雀研备份。请勿在公开 issue 中贴出个人牌谱、路径或笔记。
+
+本仓库不包含私人牌谱、个人 SSH 配置或后台跨机任务。成长记录可手动备份和恢复。目录同步依赖浏览器支持并需要用户选择目录。
+
+## 反馈问题
+
+请附上 Windows、Python 和浏览器版本、复现步骤、预期表现及实际表现。截图请遮挡私人信息。
+
+## 开发
+
+- `serve.py` 提供本地 HTTP 服务和存档管理，`core.py` 驱动 RiichiEnv 和 Miai。
+- `handlab.py` 处理复盘、重打和牌山，`vault.py` 与 `review_edits.py` 管理导入及批注。
+- `live.html` 包含界面、主题与 WebGL 渲染。图标源文件为 `jade.svg`。
+- 可用 `DOJO_SAVE` 指定独立记录目录，`DOJO_PORT` 指定本机端口，`DOJO_MIKIRI` 指向与安装器布局一致的运行库目录。
+
+## 依赖和权利说明
+
+Miai Mahjong by nanomena · https://riichi.miai.moe/ 。本项目与官方无隶属关系。A/B/C 使用相同的 riichi-4p-2612 权重。权重适用 [Miai Model License 1.0](https://github.com/nanomena/mikiri/releases/download/v2612/MODEL-LICENSE.txt)，下载后见 `.runtime/weights/MODEL-LICENSE.txt`。不随源码分发权重。
+
+- [Mikiri v2612](https://github.com/nanomena/mikiri/releases/tag/v2612) 的引擎和绑定适用 MIT，下载后见 `.runtime/bin/LICENSE`。
+- [RiichiEnv 0.4.12](https://pypi.org/project/riichienv/0.4.12/) 与 NumPy 由 pip 安装，适用各自许可证及第三方声明。
+- Three.js r160 和 FluffyStuff 麻将牌图的来源和声明见 [CREDITS.txt](CREDITS.txt)。
+
+雀研原创代码采用 [MIT License](LICENSE)。第三方组件和 Miai 权重各自沿用上游许可。
+
+## 首页与生涯
+可从首页续打未完成的半庄或复盘最近对局。生涯统计只纳入已完成半庄，支持全部及近 20、50、100 场。早期测试牌谱也会计入。
+在首页的「牌桌外观」选择本地 PNG、JPEG、WebP 图片，调整裁切和亮度后应用。自定义桌布只保存在当前浏览器的本地站点数据中，清除站点数据会移除桌布。
+
+## 可选的手机连接
+在可信家庭网络内，先启动 play.cmd，再双击 mobile.cmd。选择电脑与手机同网段的局域网地址，点击开启后用手机浏览器扫码。手机需要 WebGL，电脑保持运行。竖屏可用下方大手牌，先选再点同一张确认。横屏直接点桌上的牌。电脑和手机共用一局，请勿同时操作，换端时刷新页面。
+临时服务使用 HTTP 18668，未加密，持有二维码或链接的人可读取牌谱及操作对局。请勿在公共网络使用、转发端口或分享二维码。关闭连接窗口即停止服务。电脑主服务仍仅监听回环地址。桌布使用设备本地存储。
