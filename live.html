@@ -1795,14 +1795,17 @@ function resin(){
  const m=new T.MeshStandardMaterial({roughness:.36,metalness:0});m.alphaToCoverage=true;
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,U,{paint:{value:atlas}});
-  s.vertexShader='attribute vec4 detail;varying vec4 dataTile;varying vec3 modelPoint;varying vec3 realN;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+  s.vertexShader='attribute vec4 detail;flat varying vec4 dataTile;varying vec3 modelPoint;varying vec3 realN;\n'+s.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
   modelPoint=position;dataTile=detail;realN=mat3(instanceMatrix)*normal;
   `);
-  s.fragmentShader=`uniform vec3 faceTint;uniform float faceMode,backMode;uniform sampler2D paint;uniform vec3 reverse;uniform float faceSize;varying vec4 dataTile;varying vec3 modelPoint;varying vec3 realN;
+  s.fragmentShader=`uniform vec3 faceTint;uniform float faceMode,backMode;uniform sampler2D paint;uniform vec3 reverse;uniform float faceSize;flat varying vec4 dataTile;varying vec3 modelPoint;varying vec3 realN;
   `+s.fragmentShader.replace('#include <map_fragment>',`
     vec2 fuv=vec2(modelPoint.x/19.5,-modelPoint.y/26.0)/faceSize+.5;
-    vec2 uvi=(vec2(mod(dataTile.x,8.),floor(dataTile.x/8.))+clamp(fuv,vec2(.003),vec2(.997)))/vec2(8.,5.);
+    // IDs 8, 16, 24 and 32 start atlas rows. Even a one-ULP undershoot
+    // would select a different row and corrupt the implicit texture gradients.
+    float faceId = floor(dataTile.x + 0.5);
+    vec2 uvi=(vec2(mod(faceId,8.),floor(faceId/8.))+clamp(fuv,vec2(.003),vec2(.997)))/vec2(8.,5.);
     vec4 ink=texture2D(paint,uvi);
     float zone=smoothstep(7.4,7.96,modelPoint.z)*(1.-smoothstep(.474,.494,max(abs(fuv.x-.5),abs(fuv.y-.5))));
     float pigment=ink.a*zone;
@@ -1863,15 +1866,17 @@ function resin(){
     diffuseColor.rgb=mix(base,ink.rgb*.72,pigment);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.41,isBack);`).replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
+    // Derivatives are undefined inside a non-uniform branch at the ink boundary.
+    float g=textureLod(paint,uvi,1.4).a;
+    vec2 dg=vec2(dFdx(g),dFdy(g));
+    vec3 dp1=dFdx(-vViewPosition), dp2=dFdy(-vViewPosition);
     if(zone>.01){
-      float g=textureLod(paint,uvi,1.4).a;
-      vec3 dp1=dFdx(-vViewPosition), dp2=dFdy(-vViewPosition);
       vec3 r1=cross(dp2,normal),r2=cross(normal,dp1);
       float det=dot(dp1,r1);
-      vec3 slope=(dFdx(g)*r1+dFdy(g)*r2)*sign(det);
+      vec3 slope=(dg.x*r1+dg.y*r2)*sign(det);
       float aa=clamp(1.-length(dp1)*1.2,.10,1.);
       normal=normalize(abs(det)*normal+slope*.22*aa);
-      diffuseColor.rgb*=1.-.13*aa*length(vec2(dFdx(g),dFdy(g)));
+      diffuseColor.rgb*=1.-.13*aa*length(dg);
     }
   `).replace('#include <opaque_fragment>',`
     vec3 nWorld=normalize(realN);
