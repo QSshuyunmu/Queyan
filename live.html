@@ -111,7 +111,7 @@ dialog.book::backdrop{background:#0b161b;backdrop-filter:none}
 .switch .picked,.chartKey .picked,.subtype .picked{background:#234940;color:#90eed4}
 .switch [data-do="book:model:A"].picked{color:#ffcc91;background:#463828}
 .switch [data-do="book:model:B"].picked{color:#aac7ff;background:#253c57}
-.numberRow{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.numberRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px}
 .journal .numberCard,.pane{border-radius:11px;background:#132329;border:1px solid #2b3e45}
 .journal .numberCard{align-items:flex-start;flex-direction:column;min-width:0;padding:14px 18px;gap:5px;color:#bacbd0;position:relative}
 .numberCard b{font:600 29px/1.15 "Segoe UI",sans-serif;letter-spacing:-.6px;color:#f4faf8}
@@ -616,21 +616,19 @@ const QL=(()=>{
  "本机计算中…": ["Computing locally…","ローカルで解析中…"],
  "分析失败，请检查本地安装": ["Analysis failed. Check local setup.","解析失敗・設定を確認してください"],
  "模型对照": ["Model comparison","モデル比較"],
- "平均概率差pp": ["Mean gap pp","平均確率差pp"],
- "恶手总概率差pp": ["Total bad gap pp","悪手合計差pp"],
- "手动平均概率差pp": ["Manual mean gap pp","手動平均確率差pp"],
  "四台对照": ["Compare four","4モデル比較"],
- "平均概率差": ["Mean policy gap","平均確率差"],
- "平均差 pp": ["Avg gap pp","平均差 pp"],
- "恶手差 pp": ["Bad gap pp","悪手差 pp"],
- "概率差 pp": ["Gap pp","確率差 pp"],
- "恶手概率差 / 场": ["Bad gap / game","悪手差 / 半荘"],
- "首选概率减实打概率，单位为百分点（pp），不代表得点损失。": ["Top probability minus played probability in percentage points (pp), not score loss.","第一候補と実打の確率差（pp）です。点数の損失とは異なります。"],
- "按首选与实打的概率差排序（pp）": ["Sorted by policy gap (pp)","第一候補と実打の確率差順（pp）"],
- "按总概率差排序": ["Total gap","合計確率差順"],
- "哪些决策分歧最大？": ["Largest policy gaps","確率差の大きい判断"],
- "点击分类，复习每场概率差最大的一手": ["Select a category to review the largest gap per game","分類ごとに各半荘で最も確率差の大きい一手を復習"],
- "平均概率差从高到低": ["Highest mean gap","平均確率差の大きい順"],
+ "1% 恶手率": ["Errors (1%)","悪手率 (1%)"],
+ "5% 恶手率": ["Errors (5%)","悪手率 (5%)"],
+ "10% 恶手率": ["Errors (10%)","悪手率 (10%)"],
+ "手动5%恶手率": ["Manual errors (5%)","手動悪手率 (5%)"],
+ "手动10%恶手率": ["Manual errors (10%)","手動悪手率 (10%)"],
+ "按实打概率从低到高排序": ["Lowest played probability first","実打確率の低い順"],
+ "按恶手率排序": ["By error rate","悪手率順"],
+ "哪些决策恶手率最高？": ["Highest error rates","悪手率の高い判断"],
+ "点击分类，复习每场实打概率最低的一手": ["Review the least likely play per game by category","分類別に各半荘で実打確率が最も低い一手を復習"],
+ "各档按实打概率严格低于阈值累计，不能相加。": ["Each rate counts plays strictly below its threshold. The groups overlap.","各閾値未満の実打を累計します。各区分は重複します。"],
+ "恶手阈值": ["Error threshold","悪手の閾値"],
+ "步低于": ["steps below","手未満"],
  "复习恶手 →": ["Review errors →","悪手を復習 →"],
  "摸切": ["Tsumogiri", "ツモ切り"],
  "手切": ["Tedashi", "手出し"],
@@ -3248,13 +3246,15 @@ const bookTabs={home:'首页',career:'生涯统计',trend:'成长趋势',games:'
 const bookPrefs=load('book-prefs',{})
 const namesOf=b=>b==='P'?'PxR':'Miai '+b
 const reviewers=()=>J.status.pxr?'ABCP':'ABC'
-const gapMode=()=>J.model==='P'
-const metricUnit=()=>gapMode()?'pp':'pt'
-const metricName=k=>gapMode()&&k==='mean'?'平均概率差':gapMode()&&k==='badLoss'?'恶手概率差 / 场':dimensions[k][0]
-const traces=()=>dimensions[J.metric][1]===1?reviewers():gapMode()?'P':'ABC'
+const pxMode=()=>J.model==='P'
+const metricUnit=()=>'pt'
+const metricName=k=>dimensions[k][0]
+const thresholds={bad:.01,bad5:.05,bad10:.10}
+const rateKey=()=>J.metric in thresholds?J.metric:'bad'
+const traces=()=>dimensions[J.metric][1]===1?reviewers():'ABC'
 const J={page:'trend',model:'ABCP'.includes(bookPrefs.model)&&bookPrefs.model?bookPrefs.model:'C',metric:'agreement',range:100,roll:1,compare:true,rows:[],missing:[],status:{},search:'',sort:'new',rank:0,kind:'bad',category:'',pageNo:0}
 const modelInk={A:'#f3bc71',B:'#89afff',C:'#65e1bb',P:'#d1b1ff'}
-const dimensions={agreement:['一致率',1,1],hits:['首选命中率',1,1],bad:['恶手率',1,-1],mean:['每步损失',3,-1],badLoss:['恶手损失 / 场',2,-1]}
+const dimensions={agreement:['一致率',1,1],hits:['首选命中率',1,1],bad:['1% 恶手率',1,-1],bad5:['5% 恶手率',1,-1],bad10:['10% 恶手率',1,-1],mean:['每步损失',3,-1],badLoss:['恶手损失 / 场',2,-1]}
 const escText=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const pad=x=>String(x).padStart(2,'0')
 function stamp(g,year=false){
@@ -3378,10 +3378,10 @@ function modelCareer(){
  const rows=careerSpan?J.rows.slice(-careerSpan):J.rows
  if(!rows.length)return ''
  return `<section class="lifeBox"><div class="lifeHdr"><h2>模型对照</h2><small>${J.manual?'仅手动':'全部可判步骤'}</small></div>
- <div class="compareWrap"><table class="careerModels"><thead><tr><th>模型</th><th>场次</th><th>一致率</th><th>首选命中率</th><th>恶手率</th><th>恶手 / 可判</th></tr></thead>
+ <div class="compareWrap"><table class="careerModels"><thead><tr><th>模型</th><th>场次</th><th>一致率</th><th>首选命中率</th><th>1% 恶手率</th><th>5% 恶手率</th><th>10% 恶手率</th><th>恶手 / 可判</th></tr></thead>
  <tbody>${[...reviewers()].map(b=>{
   const a=aggregate(rows,b)
-  return '<tr><th style="color:'+modelInk[b]+'">'+namesOf(b)+'</th><td>'+a.games+' / '+rows.length+'</td>'+['agreement','hits','bad'].map(k=>'<td>'+measure(metricValue(a,k),k)+'</td>').join('')+'<td>'+(a.n?a.bad+' / '+fmt(a.n):'—')+'</td></tr>'
+  return '<tr><th style="color:'+modelInk[b]+'">'+namesOf(b)+'</th><td>'+a.games+' / '+rows.length+'</td>'+['agreement','hits','bad','bad5','bad10'].map(k=>'<td>'+measure(metricValue(a,k),k)+'</td>').join('')+'<td>'+(a.n?a.bad+' / '+fmt(a.n):'—')+'</td></tr>'
  }).join('')}</tbody></table></div></section>`
 }
 function careerPage(){
@@ -3405,13 +3405,13 @@ function summarizeGame(raw,entry,manual=false){
  attachPxr(raw)
  const splits={A:{},B:{},C:{},P:{}},hot={A:[],B:[],C:[],P:[]}
  const stats=calcTotals(raw.frames,(f,i,b,cut,d)=>{
-  const category=bucket(f,cut),cost=d.loss??d.gap
-  const t=splits[b][category]??={n:0,hits:0,bad:0,sum:0,credit:0,peak:null}
-  t.n++;t.hits+=+d.agree;t.bad+=+d.bad;t.sum+=cost;t.credit+=d.out[d.played].p/d.out[d.best].p
+  const category=bucket(f,cut),prob=d.out[d.played].p,cost=d.loss??(1-prob)
+  const t=splits[b][category]??={n:0,hits:0,bad:0,bad5:0,bad10:0,sum:0,credit:0,peak:null}
+  t.n++;t.hits+=+d.agree;t.bad+=+d.bad;t.bad5+=+(prob<.05);t.bad10+=+(prob<.10);t.sum+=cost;t.credit+=d.out[d.played].p/d.out[d.best].p
   const v=f.view
-  if(d.bad||!t.peak||cost>t.peak.loss){
-   const pick={i,cut,loss:cost,category,hand:v.round+'-'+v.honba,turn:v.turn,bad:d.bad}
-   if(d.bad)hot[b].push(pick)
+  if(prob<.10||!t.peak||cost>t.peak.loss){
+   const pick={i,cut,prob,loss:cost,category,hand:v.round+'-'+v.honba,turn:v.turn,bad:d.bad}
+   if(prob<.10)hot[b].push(pick)
    if(!t.peak||cost>t.peak.loss)t.peak=pick
   }
  },manual)
@@ -3431,7 +3431,7 @@ function initBookDB(){
  return bookDB
 }
 async function cachedSummary(item){
- const key='careerPx4-'+Number(!!J.status.pxr)+'-'+item.source+'-'+item.id+'-'+item.version
+ const key='careerRates5-'+Number(!!J.status.pxr)+'-'+item.source+'-'+item.id+'-'+item.version
  if(bookCache.has(key))return bookCache.get(key)
  const db=await initBookDB()
  let record
@@ -3489,15 +3489,15 @@ async function refreshPxrHistory(epoch){
  }
 }
 function applyScope(){
- const empty=()=>({n:0,hits:0,bad:0,badLoss:0,mean:null,agreement:null})
+ const empty=()=>({n:0,hits:0,bad:0,bad5:0,bad10:0,badLoss:0,mean:null,agreement:null})
  const blank={stats:{A:empty(),B:empty(),C:empty(),P:empty()},splits:{A:{},B:{},C:{},P:{}},hot:{A:[],B:[],C:[],P:[]}}
  J.rows=J.manual?J.archive.map(r=>({...r,...(r.guided||blank)})):J.archive
 }
 function aggregate(rows,b){
- const a={n:0,hits:0,bad:0,sum:0,badLoss:0,credit:0,games:0}
+ const a={n:0,hits:0,bad:0,bad5:0,bad10:0,sum:0,badLoss:0,credit:0,games:0}
  for(const g of rows){
   const s=g.stats[b];if(!s?.n)continue
-  a.games++;a.n+=s.n;a.hits+=s.hits;a.bad+=s.bad;a.sum+=s.mean*s.n;a.badLoss+=s.badLoss;a.credit+=s.agreement*s.n
+  a.games++;a.n+=s.n;a.hits+=s.hits;a.bad+=s.bad;a.bad5+=s.bad5;a.bad10+=s.bad10;a.sum+=s.mean*s.n;a.badLoss+=s.badLoss;a.credit+=s.agreement*s.n
  }
  return a
 }
@@ -3578,18 +3578,19 @@ function chart(rows){
 function trendView(){
  const rows=selectedRows(),b=J.model,stat=aggregate(rows,b),prev=J.range&&J.rows.length>=2*J.range?aggregate(J.rows.slice(-2*J.range,-J.range),b):null
  const n=rows.length
- const cards=Object.keys(dimensions).map(k=>{
+ const cards=Object.keys(dimensions).filter(k=>!pxMode()||dimensions[k][1]===1).map(k=>{
   const v=metricValue(stat,k),prevVal=prev?metricValue(prev,k):null
-  const help=k==='agreement'?'实打概率 ÷ 最高概率':k==='hits'?stat.hits+' 步同首选':k==='bad'?stat.bad+' 步低于 1%':k==='mean'?'全部可判步骤':'每场恶手合计后取平均'
+  const help=k==='agreement'?'实打概率 ÷ 最高概率':k==='hits'?stat.hits+' 步同首选':k in thresholds?stat[k]+' 步低于 '+(thresholds[k]*100)+'%':k==='mean'?'全部可判步骤':'每场恶手合计后取平均'
   return `<button class="numberCard ${J.metric===k?'current':''}" data-do="book:metric:${k}"><span>${metricName(k)} <i>${dimensions[k][2]>0?'↑':'↓'}</i></span><b>${measure(v,k,false)}${dimensions[k][1]!==1?'<em> '+metricUnit()+'</em>':''}</b>${prev?deltaText(v,prevVal,k):'<small>'+help+'</small>'}</button>`
  }).join('')
  const group={}
  for(const g of rows)for(const [k,s] of Object.entries(g.splits[b])){
   let t=group[k]??={n:0,credit:0,sum:0,hits:0,bad:0};for(const field of Object.keys(t))t[field]+=s[field]
  }
- const breakdown=Object.entries(group).sort((x,y)=>y[1].sum-x[1].sum).map(([k,s])=>{
+ const rate=rateKey(),order=t=>pxMode()?t[rate]/t.n:t.sum
+ const breakdown=Object.entries(group).sort((x,y)=>order(y[1])-order(x[1])).map(([k,s])=>{
   const val=s.credit/s.n
-  return `<button data-do="book:type:${k}" title="${s.bad} 步恶手 · ${s.sum.toFixed(2)} ${metricUnit()}"><span>${k}<small>${s.n} 步</small></span><b>${asPct(val)}</b><em>${(s.sum/s.n).toFixed(3)}</em><i style="width:${Math.min(100,100*val)}%"></i></button>`
+  return `<button data-do="book:type:${k}" title="${pxMode()?s[rate]+' / '+s.n:s.bad+' 步恶手 · '+s.sum.toFixed(2)+' pt'}"><span>${k}<small>${s.n} 步</small></span><b>${asPct(val)}</b><em>${pxMode()?asPct(s[rate]/s.n):(s.sum/s.n).toFixed(3)}</em><i style="width:${Math.min(100,100*val)}%"></i></button>`
  }).join('')
  return `<div class="bookHead"><div><h1>成长趋势</h1><p>${J.range&&n<J.range?'近 '+J.range+' 场中已有 '+n+' 场':J.range?'最近 '+n+' 场':'全部 '+n+' 场'}　·　${fmt(stat.n)} 个可判步骤${prev?'　·　对比前 '+J.range+' 场':''}</p></div><div class="row">${modelChoice()}${prefButtons('range',[[10,'近 10 场'],[30,'近 30 场'],[100,'近 100 场'],[0,'全部']],J.range)}</div></div>
  <div class="numberRow">${cards}</div>
@@ -3598,10 +3599,10 @@ function trendView(){
  <div class="line chartKey"><div>${[...traces()].filter(m=>J.compare||m===b).map(m=>'<span style="--trace:'+modelInk[m]+'"> '+namesOf(m)+'</span>').join('')}</div>${traces().length===1?'':btnBook('compare',(J.compare?'✓ ':'')+(traces().length===4?'四台对照':'三台对照'),J.compare)}</div>
  <div id="plot" role="group" aria-label="按左右键选场，回车打开复盘" tabindex="0"></div>
  <small>${J.roll===1?'每点一场，横轴为对局序号':'每点统计截至该场的最近 '+J.roll+' 场，不足时按实际场数'}　·　点击曲线回看原局</small>
- </section><section class="breakdown pane"><h3>${gapMode()?'哪些决策分歧最大？':'哪些决策损失最多？'}</h3>
- <div class="breakLabel"><span>${gapMode()?'按总概率差排序':'按总损失排序'}</span><span>一致率</span><span>${metricUnit()} / 步</span></div>${breakdown||'<small>暂无可判步骤</small>'}
- <small>${gapMode()?'点击分类，复习每场概率差最大的一手':'点击分类，复习每场损失最大的一手'}</small></section></div>
- ${gapMode()?'<div class="sourceNote"><span>PxR · '+stat.games+' / '+n+' 场 · '+stat.bad+' 步恶手 · 首选概率减实打概率，单位为百分点（pp），不代表得点损失。</span>'+btnBook('recentBad','复习恶手 →')+'</div>':stat.bad&&stat.sum>0?'<div class="sourceNote insightNote"><span>Miai '+b+' 判定的 <b>'+stat.bad+' 步恶手</b> 占总估算损失的 <b>'+asPct(stat.badLoss/stat.sum)+'</b>，合计 '+stat.badLoss.toFixed(2)+' pt。</span>'+btnBook('recentBad','按损失复习 →')+'</div>':''}
+ </section><section class="breakdown pane"><h3>${pxMode()?'哪些决策恶手率最高？':'哪些决策损失最多？'}</h3>
+ <div class="breakLabel"><span>${pxMode()?'按恶手率排序':'按总损失排序'}</span><span>一致率</span><span>${pxMode()?metricName(rate):'pt / 步'}</span></div>${breakdown||'<small>暂无可判步骤</small>'}
+ <small>${pxMode()?'点击分类，复习每场实打概率最低的一手':'点击分类，复习每场损失最大的一手'}</small></section></div>
+ ${pxMode()?'<div class="sourceNote"><span>PxR · '+stat.games+' / '+n+' 场 · '+metricName(rate)+' · '+stat[rate]+' / '+stat.n+' · 各档按实打概率严格低于阈值累计，不能相加。</span>'+btnBook('recentBad','复习恶手 →')+'</div>':stat.bad&&stat.sum>0?'<div class="sourceNote insightNote"><span>Miai '+b+' 判定的 <b>'+stat.bad+' 步恶手</b> 占总估算损失的 <b>'+asPct(stat.badLoss/stat.sum)+'</b>，合计 '+stat.badLoss.toFixed(2)+' pt。</span>'+btnBook('recentBad','按损失复习 →')+'</div>':''}
  <div class="line subsection"><h3>最近对局</h3>${btnBook('page:games','全部 '+J.rows.length+' 场 →')}</div>${gamesTable(rows.slice(-5).reverse())}
  <details><summary>指标口径与阅读建议</summary><p>选择一张指标卡切换纵轴。卡片与右侧分类按顶部时间范围及所选模型统计，曲线可单独切换滚动场数。满两个等长区间才显示与前一期的差值。先看首选命中率和一致率是否上升，再看恶手率和每步损失有没有下降。短期顺位波动不会直接进入一致率。不同局面难度和自动操作会影响这些数字。</p><p>一致率、命中率、恶手率和平均损失按可判步数加权。恶手损失按有可判结果的场数平均。实际立直可拆成两步，强制、受阻及缺模型数据的步骤跳过。和牌机会优先分类，鸣牌响应包括选择跳过。旧谱按报告入库时间排序，示例对局不计入。</p></details>`
 }
@@ -3611,17 +3612,17 @@ const refsFor=g=>{
 }
 function gamesTable(rows){
  if(!rows.length)return '<p class="quiet">没有符合条件的对局。</p>'
- const fields=['对局','起始座位','顺位 / 点数','一致率','首选命中','恶手 / 可判',gapMode()?'平均差 pp':'每步损失',gapMode()?'恶手差 pp':'恶手损失','']
+ const fields=['对局','起始座位','顺位 / 点数','一致率','首选命中','恶手 / 可判',pxMode()?'5% 恶手率':'每步损失',pxMode()?'10% 恶手率':'恶手损失','']
  return `<div class="gameScroll pane"><div class="tableWide"><div class="gRow gHead">${fields.map(f=>'<span>'+f+'</span>').join('')}</div>${rows.map(g=>{
   const s=g.stats[J.model],pos=load('at-'+g.id,null),refs=refsFor(g)
-  return `<button data-do="book:open:${g.id}" class="gRow" title="${g.id} · ${g.source} · ${g.hands} 局${g.errors?' · 备用动作 '+g.errors+' 次':''}"><span class="when"><i>#${g.no}</i>${stamp(g)}${refs.length?'<small class="gold">★</small>':''}</span><span>${'东南西北'[g.seat]} · ${g.hands} 局</span><span><b class="${g.rank===1?'gold':''}">${g.rank} 位</b>　${fmt(g.points)}</span><b class="mint">${measure(s.agreement,'agreement')}</b><span>${s.n?asPct(s.hits/s.n):'—'}</span><span>${s.n?s.bad+' / '+s.n:'—'}</span><span>${measure(s.mean,'mean',false)}</span><span>${s.n?s.badLoss.toFixed(2):'—'}</span><span>${pos?'续看 '+(pos.idx+1):'复盘'} →</span></button>`
+  return `<button data-do="book:open:${g.id}" class="gRow" title="${g.id} · ${g.source} · ${g.hands} 局${g.errors?' · 备用动作 '+g.errors+' 次':''}"><span class="when"><i>#${g.no}</i>${stamp(g)}${refs.length?'<small class="gold">★</small>':''}</span><span>${'东南西北'[g.seat]} · ${g.hands} 局</span><span><b class="${g.rank===1?'gold':''}">${g.rank} 位</b>　${fmt(g.points)}</span><b class="mint">${measure(s.agreement,'agreement')}</b><span>${s.n?asPct(s.hits/s.n):'—'}</span><span>${s.n?s.bad+' / '+s.n:'—'}</span><span>${pxMode()?(s.n?asPct(s.bad5/s.n):'—'):measure(s.mean,'mean',false)}</span><span>${s.n?(pxMode()?asPct(s.bad10/s.n):s.badLoss.toFixed(2)):'—'}</span><span>${pos?'续看 '+(pos.idx+1):'复盘'} →</span></button>`
  }).join('')}</div></div>`
 }
 function filteredRows(){
  const term=J.search.toLowerCase().trim()
  const filtered=J.rows.filter(g=>(!J.rank||g.rank===J.rank)&&(!term||[stamp(g,true),'#'+g.no,g.id,...refsFor(g).map(r=>r.note)].join(' ').toLowerCase().includes(term)))
  const m=g=>g.stats[J.model]
- filtered.sort((x,y)=>J.sort==='old'?x.no-y.no:J.sort==='loss'?(m(y).mean??-1)-(m(x).mean??-1):J.sort==='agreement'?(m(x).agreement??2)-(m(y).agreement??2):y.no-x.no)
+ filtered.sort((x,y)=>J.sort==='old'?x.no-y.no:J.sort in thresholds?((m(y)[J.sort]/m(y).n||0)-(m(x)[J.sort]/m(x).n||0)):J.sort==='loss'?(m(y).mean??-1)-(m(x).mean??-1):J.sort==='agreement'?(m(x).agreement??2)-(m(y).agreement??2):y.no-x.no)
  return filtered
 }
 function pageList(rows,draw){
@@ -3633,14 +3634,14 @@ function gamesView(){
  return `<div class="bookHead"><div><h1>全部牌谱</h1><p>已完成 ${J.rows.length} 场　·　按本机存档时间排列</p></div>${modelChoice()}</div>
  <div class="row vaultTools">${btn('backup','备份全部牌谱','border')}${btn('importFile','导入 / 恢复','border')}${btn('syncShelf','同步目录','border')}<small id="transferInfo">${studyStatus||'已完成半庄 · 含标记及笔记 · 重复不覆盖'}</small></div>
  <div class="line subsection"><input type="search" id="findGame" placeholder="查日期、#场次、编号或个人笔记" value="${escText(J.search)}"><div class="row">${prefButtons('rank',[[0,'全部顺位'],[1,'一位'],[2,'二位'],[3,'三位'],[4,'四位']],J.rank)}
- <select id="sortGames">${Object.entries({new:'最新在前',old:'最早在前',loss:gapMode()?'平均概率差从高到低':'平均损失从高到低',agreement:'一致率从低到高'}).map(([k,n])=>'<option '+(J.sort===k?'selected':'')+' value="'+k+'">'+n+'</option>').join('')}</select></div></div>
+ <select id="sortGames">${Object.entries({new:'最新在前',old:'最早在前',...(pxMode()?{bad5:'5% 恶手率 ↓',bad10:'10% 恶手率 ↓'}:{loss:'平均损失从高到低'}),agreement:'一致率从低到高'}).map(([k,n])=>'<option '+(J.sort===k?'selected':'')+' value="'+k+'">'+n+'</option>').join('')}</select></div></div>
  <div id="gameResults">${pageList(filteredRows(),gamesTable)}</div>
  <div class="line">${J.status.sample?btnBook('sample','Miai 自对局示例 · 不参与统计'):''}${btnBook('csv','导出所有场次指标 CSV')}</div>`
 }
 function practiceRows(){
  let list=[],b=J.model
  for(const g of (J.kind==='peak'||J.kind==='recent'?selectedRows():J.rows)){
-  if(J.kind==='bad'||J.kind==='recent')list.push(...g.hot[b].map(r=>({...r,g})))
+  if(J.kind==='bad'||J.kind==='recent')list.push(...g.hot[b].filter(r=>r.prob<thresholds[J.threshold||'bad']).map(r=>({...r,g})))
   else if(J.kind==='peak'){
    for(const [k,t] of Object.entries(g.splits[b]))if((!J.category||J.category===k)&&t.peak?.loss>0)list.push({...t.peak,g})
   }else for(const r of refsFor(g))if(J.kind==='notes'?r.note.trim():r[J.kind])list.push({...r,g})
@@ -3650,11 +3651,12 @@ function practiceRows(){
 const pKey=r=>r.g.id+'-'+r.i+'-'+Number(!!r.cut)
 function practiceView(){
  const arr=practiceRows()
- return `<div class="bookHead"><div><h1>复习夹</h1><p>${gapMode()?'按首选与实打的概率差排序（pp）':'跨场复习，先看损失大的决策。标记、讨论和笔记来自当前浏览器。'}</p></div>${modelChoice()}</div>
+ return `<div class="bookHead"><div><h1>复习夹</h1><p>${pxMode()?'按实打概率从低到高排序':'跨场复习，先看损失大的决策。标记、讨论和笔记来自当前浏览器。'}</p></div>${modelChoice()}</div>
  <div class="line subsection">${prefButtons('kind',[['bad','全部恶手'],['recent','近 '+selectedRows().length+' 场'],['peak','分类重点'],['star','标记'],['todo','待讨论'],['notes','有笔记']],J.kind)}
+ ${['recent','bad'].includes(J.kind)?'<div class="row"><small>恶手阈值</small>'+prefButtons('threshold',[['bad','1%'],['bad5','5%'],['bad10','10%']],J.threshold||'bad')+'</div>':''}
  ${arr.length?btn('book:drill:'+pKey(arr[0]),'开始盲测 →','strong'):''}</div>
  ${J.kind==='peak'?'<div class="row subtype"><small>最近 '+selectedRows().length+' 场</small>'+btnBook('type:','全部',!J.category)+[...new Set(selectedRows().flatMap(g=>Object.keys(g.splits[J.model])))].map(k=>btnBook('type:'+k,k===J.category?'✓ '+k:k,k===J.category)).join('')+'</div>':''}
- ${pageList(arr,rs=>rs.length?'<div class="pane exercises">'+rs.map(r=>`<button data-do="book:item:${pKey(r)}"><span><small>#${r.g.no}　${stamp(r.g)}</small><b>${r.hand?r.hand+' · 第 '+r.turn+' 巡':'第 '+(r.i+1)+' 手'}</b></span><span>${r.category||''}</span><span translate="no">${escText(notes[r.g.id+'-'+r.i]||'')}</span><b class="bad">${r.loss!=null?r.loss.toFixed(2)+' '+metricUnit():''}</b><span class="mint">复盘 →</span></button>`).join('')+'</div>':'<p class="quiet">暂无符合条件的决策。可在复盘时按 F 标记，或在右侧写下笔记。</p>')}`
+ ${pageList(arr,rs=>rs.length?'<div class="pane exercises">'+rs.map(r=>`<button data-do="book:item:${pKey(r)}"><span><small>#${r.g.no}　${stamp(r.g)}</small><b>${r.hand?r.hand+' · 第 '+r.turn+' 巡':'第 '+(r.i+1)+' 手'}</b></span><span>${r.category||''}</span><span translate="no">${escText(notes[r.g.id+'-'+r.i]||'')}</span><b class="bad">${r.loss!=null?(pxMode()?asPct(r.prob):r.loss.toFixed(2)+' pt'):''}</b><span class="mint">复盘 →</span></button>`).join('')+'</div>':'<p class="quiet">暂无符合条件的决策。可在复盘时按 F 标记，或在右侧写下笔记。</p>')}`
 }
 function renderBook(scroll=0){
  const needReturn=(live||playingReview)&&!(J.page==='home'&&live&&!live.done&&!playingReview),match=live&&!live.done,inProgress=J.status.unfinished||[]
@@ -3680,10 +3682,10 @@ window.addEventListener('resize',()=>{
  if(pop.open&&$('#plot'))chartTick=setTimeout(()=>chart(selectedRows()),80)
 })
 function bookCSV(){
- const tab=['场次,存档时间,编号,版本,起始座位,局数,顺位,终局点数,模型,可判步数,一致率,首选命中率,恶手率,恶手数,每步损失pt,恶手总损失pt,手动可判步数,手动一致率,手动首选命中率,手动恶手率,手动每步损失pt,平均概率差pp,恶手总概率差pp,手动平均概率差pp'.split(',').map(QL.text).join(',')]
+ const tab=['场次,存档时间,编号,版本,起始座位,局数,顺位,终局点数,模型,可判步数,一致率,首选命中率,恶手率,恶手数,每步损失pt,恶手总损失pt,手动可判步数,手动一致率,手动首选命中率,手动恶手率,手动每步损失pt,5% 恶手率,10% 恶手率,手动5%恶手率,手动10%恶手率'.split(',').map(QL.text).join(',')]
  for(const g of J.archive)for(const b of reviewers()){
   const s=g.stats[b],m=g.guided?.stats[b]
-  tab.push([g.no,stamp(g,true),g.id,g.source,QL.text('东南西北'[g.seat]),g.hands,g.rank,g.points,b==='P'?'PxR':b,s.n,s.agreement,s.n?s.hits/s.n:null,s.n?s.bad/s.n:null,s.bad,b==='P'?null:s.mean,b!=='P'&&s.n?s.badLoss:null,m?.n,m?.agreement,m?.n?m.hits/m.n:null,m?.n?m.bad/m.n:null,b==='P'?null:m?.mean,b==='P'?s.mean:null,b==='P'&&s.n?s.badLoss:null,b==='P'?m?.mean:null].join(','))
+  tab.push([g.no,stamp(g,true),g.id,g.source,QL.text('东南西北'[g.seat]),g.hands,g.rank,g.points,b==='P'?'PxR':b,s.n,s.agreement,s.n?s.hits/s.n:null,s.n?s.bad/s.n:null,s.bad,b==='P'?null:s.mean,b!=='P'&&s.n?s.badLoss:null,m?.n,m?.agreement,m?.n?m.hits/m.n:null,m?.n?m.bad/m.n:null,b==='P'?null:m?.mean,s.n?s.bad5/s.n:null,s.n?s.bad10/s.n:null,m?.n?m.bad5/m.n:null,m?.n?m.bad10/m.n:null].join(','))
  }
  const a=document.createElement('a');a.download=QL.text('雀研-全部对局指标')+'.csv';a.href=URL.createObjectURL(new Blob(['\ufeff'+tab.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
@@ -3712,10 +3714,11 @@ async function bookCommand(command){
  const oldScroll=pop.scrollTop
  if(k==='move')J.pageNo+=+v
  else if(['page','kind','rank','type','model'].includes(k))J.pageNo=0
- if(k==='recentBad'){J.page='practice';J.pageNo=0;J.kind='recent';renderBook(0);return}
+ if(k==='threshold'){J.threshold=v;J.pageNo=0}
+ if(k==='recentBad'){J.threshold=pxMode()?rateKey():'bad';J.page='practice';J.pageNo=0;J.kind='recent';renderBook(0);return}
  if(k==='page')J.page=v
  if(k==='type'){J.category=v;J.kind='peak';J.page='practice'}
- if(k==='model'){J.model=v;save('book-prefs',{model:v})}
+ if(k==='model'){J.model=v;if(pxMode()&&dimensions[J.metric][1]!==1)J.metric='agreement';if(['bad5','bad10','loss'].includes(J.sort))J.sort='new';save('book-prefs',{model:v})}
  if(k==='kind'){J.kind=v;J.category=''}
  if(['range','rank','roll'].includes(k))J[k]=+v
  if(k==='metric')J.metric=v
@@ -4441,13 +4444,13 @@ function pxrDist(f,cut=false){
  const played=!cut&&f.chosen.startsWith('reach_')?'reach':f.chosen
  const judge=!!out[played]&&Object.keys(out).length>1
  return {out,best,played,judge,agree:judge&&out[played].p===out[best].p,bad:judge&&out[played].p<.01,
-  gap:judge?100*(out[best].p-out[played].p):null,loss:null}
+  loss:null}
 }
 function pxrInfo(summary=false){
  const state=report.pxr?.state
  if(!state||state==='off')return ''
  let text=state==='pending'?'本机计算中…':state==='error'?'分析失败，请检查本地安装':'仅策略概率，同牌手摸切合并'
- if(summary&&state==='ready')text+=' · 首选概率减实打概率，单位为百分点（pp），不代表得点损失。'
+ if(summary&&state==='ready')text+=' · 各档按实打概率严格低于阈值累计，不能相加。'
  return '<p class="tiny">PxR 7M v1.2 · '+text+'</p>'
 }
 async function watchPxr(data){
@@ -4507,7 +4510,7 @@ const asPct=n=>(100*n).toFixed(1)+'%'
 function calcTotals(frames,visit,manual=false){
  const stats={}
  for(const b of 'ABCP'){
-  let n=0,hits=0,bad=0,credit=0,sum=0,badLoss=0
+  let n=0,hits=0,bad=0,bad5=0,bad10=0,credit=0,sum=0,badLoss=0
   for(const [i,f] of frames.entries()){
    if(manual&&f.inputSource!=='manual')continue
    for(const conditional of (f.chosen.startsWith('reach_dahai')?[false,true]:[false])){
@@ -4515,10 +4518,12 @@ function calcTotals(frames,visit,manual=false){
     if(!d||(b==='P'?!d.judge:d.loss===null))continue
     if(visit)visit(f,i,b,conditional,d)
     n++;hits+=+d.agree;bad+=+d.bad;credit+=d.out[d.played].p/d.out[d.best].p
-    sum+=d.loss??d.gap;if(d.bad)badLoss+=d.loss??d.gap
+    const prob=d.out[d.played].p
+    bad5+=+(prob<.05);bad10+=+(prob<.10)
+    if(d.loss!=null){sum+=d.loss;if(d.bad)badLoss+=d.loss}
    }
   }
-  stats[b]={n,hits,bad,badLoss,unit:b==='P'?'pp':'pt',mean:n?sum/n:null,agreement:n?Math.round(credit*1e4)/1e4/n:null}
+  stats[b]={n,hits,bad,bad5,bad10,badLoss:b==='P'?null:badLoss,unit:b==='P'?null:'pt',mean:n&&b!=='P'?sum/n:null,agreement:n?Math.round(credit*1e4)/1e4/n:null}
  }
  return stats
 }
@@ -4526,9 +4531,9 @@ function scoreTable(){
  const four=report.pxr?.state==='ready',models=four?'ABCP':'ABC'
  const line=(name,fn)=>'<div class="grid"><span>'+name+'</span>'+[...models].map(b=>'<span>'+(totals[b].n?fn(totals[b],b):'—')+'</span>').join('')+'</div>'
  return '<div class="modelgrid score'+(four?' pxr':'')+'"><div class="grid"><span>本场汇总</span>'+[...models].map(b=>'<b>'+namesOf(b)+'</b>').join('')+'</div>'+
- line('一致率',r=>asPct(r.agreement))+line('首选命中',r=>asPct(r.hits/r.n))+line('恶手率',r=>asPct(r.bad/r.n))+line('恶手 / 可判',r=>r.bad+' / '+r.n)+
+ line('一致率',r=>asPct(r.agreement))+line('首选命中',r=>asPct(r.hits/r.n))+line('1% 恶手率',r=>asPct(r.bad/r.n))+line('恶手 / 可判',r=>r.bad+' / '+r.n)+
  line('每步损失 pt',(r,b)=>b==='P'?'—':r.mean.toFixed(3))+line('恶手总损失 pt',(r,b)=>b==='P'?'—':r.badLoss.toFixed(2))+
- (four?line('平均差 pp',(r,b)=>b==='P'?r.mean.toFixed(2):'—')+line('恶手差 pp',(r,b)=>b==='P'?r.badLoss.toFixed(2):'—'):'')+'</div>'
+ line('5% 恶手率',r=>asPct(r.bad5/r.n))+line('10% 恶手率',r=>asPct(r.bad10/r.n))+'</div>'
 }
 function overview(){
  if(reel?.running)showFilm(reel.n)
@@ -4704,7 +4709,7 @@ function grid(){
   }).join('')
   h+='<button class="grid '+(k===played?'actual ':'')+(k===compared?'selected':'')+'" data-do="compare:'+k+'"><span>'+optTitle(k,o[k])+(k===played?' <small class="bad">实</small>':'')+'</span>'+percent+'</button>'
  }
- return h+foot+(px?.judge?'<div class="grid"><span>概率差 pp</span><span>—</span><span>—</span><span>—</span><span>'+px.gap.toFixed(2)+'</span></div>':'')+'</div>'+pxrInfo()+(rows.length>4?btn('all',showAll?'收起候选':'展开全部 '+rows.length+' 项','border'):'')
+ return h+foot+'</div>'+pxrInfo()+(rows.length>4?btn('all',showAll?'收起候选':'展开全部 '+rows.length+' 项','border'):'')
 }
 function renderReport(){
  const f=currentRow(),s=summaryByRow[idx],id=reportKey(idx),end=report.results.at(-1),hasRi=Object.keys(V.options).some(k=>k.startsWith('reach_'))
@@ -4733,7 +4738,7 @@ function renderReport(){
 function answer(k){trial=k;blind=false;branch='';compared=k;riView=k.startsWith('reach_');paintTable(V);renderReport()}
 function download(){
  let selected=report.frames.map((f,i)=>({...f,i,note:notes[reportKey(i)],marked:star.has(reportKey(i)),metrics:summaryByRow[i]})).filter(f=>todo.has(reportKey(f.i)))
- const data={...report,totals:Object.fromEntries(Object.entries(totals).filter(([b])=>b!=='P'||report.pxr?.state==='ready')),decisions:selected.length?selected:[{...currentRow(),note:notes[reportKey(idx)],i:idx}],units:'P = PxR. P mean and badLoss use probability gaps in percentage points, not pt. models[bot][action] = [relative policy weight, relative pt, optional absolute pt]. Frames and results are viewer-relative. Raw events use absolute seat (seat defaults to 0 for legacy records). Normalize weights within the choice. Full MJAI included.'}
+ const data={...report,totals:Object.fromEntries(Object.entries(totals).filter(([b])=>b!=='P'||report.pxr?.state==='ready')),decisions:selected.length?selected:[{...currentRow(),note:notes[reportKey(idx)],i:idx}],units:'P = PxR. bad, bad5 and bad10 count played probability below 1%, 5% and 10% respectively. models[bot][action] = [relative policy weight, relative pt, optional absolute pt]. Frames and results are viewer-relative. Raw events use absolute seat (seat defaults to 0 for legacy records). Normalize weights within the choice. Full MJAI included.'}
  const el=document.createElement('a');el.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));el.download='雀研-'+report.id+'.json';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),3000)
 }
 async function reviewCmd(id,val){
