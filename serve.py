@@ -85,7 +85,8 @@ def archive_index():
     snap=json.loads(checkpoint.read_text('utf8'))
     if snap['id'] not in seen:unfinished.append(dict(source=source,done=snap['done'],seq=snap['seq']))
    except (OSError,ValueError,KeyError,TypeError):pass
- return dict(items=sorted(items,key=lambda r:r['at']),unfinished=unfinished,pending=len(pending),sample=(APP/'sample.json').exists())
+ from pxr_review import CONFIG,VERSION
+ return dict(pxr=CONFIG.is_file() or (folder/VERSION).is_dir(),items=sorted(items,key=lambda r:r['at']),unfinished=unfinished,pending=len(pending),sample=(APP/'sample.json').exists())
 def archived(i):
  if not isinstance(i,str) or len(i)!=12 or any(c not in '0123456789abcdef' for c in i):raise ValueError('无效的牌谱编号')
  for _,directory in archive_paths():
@@ -215,7 +216,14 @@ def api(path,q):
    g=pending.get(i,m)
    return dict(pending=len(g.jobs),total=len(g.results)*3)
   else:f=archived(i)
-  return json.loads(f.read_text(encoding='utf8'))
+  raw=json.loads(f.read_text(encoding='utf8'))
+  from pxr_review import review
+  if i!='sample':
+   try:raw['pxr']=review(folder,raw)
+   except Exception:
+    traceback.print_exc()
+    raw['pxr']=dict(state='error')
+  return raw
  raise ValueError('unsupported')
 class Handler(BaseHTTPRequestHandler):
  timeout=1.5

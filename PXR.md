@@ -19,6 +19,6 @@ py -3.11 setup_pxr.py --disable
 ~~~
 
 - Windows cache under %LOCALAPPDATA%/Queyan/records/pxr-7m-v1.2-api1.0.1-r1 (or DOJO_SAVE). Separate Python 3.12, CPU PyTorch and verified weights in ~/.local/share/queyan-pxr inside WSL. SHA256 4a1245db306cc0b650e9608cbb4c304ef03dde72ecaa6dfb708b65a0fb747924. No replay upload. Restart Queyan after updating. Missing results are computed locally on game completion or opening a saved replay.
-- 第四栏只分析实战决策，显示合法动作概率。立直先合计再显示条件切牌。同牌手摸切合并，赤五独立。首选命中仅计有多个选择的第一阶段，跳过被截断的响应。不提供 Miai 的 pt、恶手或假设鸣牌后的追加分析。三家对手不变。更新后重启雀研，完局或打开历史时自动补算。
-- PxR covers actual replay decisions. Riichi is grouped with conditional discards available. Identical discards merge, red fives stay distinct. Top-choice hits count non-forced first-stage decisions excluding interrupted responses. Miai losses, bad moves, hypothetical post-call analysis and opponents stay unchanged.
-- 実戦の選択肢と確率を表示します。立直は宣言と宣言牌に分け、同一牌の手出しとツモ切りは合算し、赤牌は区別します。第一候補の的中率は複数の選択肢がある第1段階のみを対象とし、他家の鳴きなどで中断された応答は除きます。対戦相手、損失 pt、悪手判定、仮想の鳴き後の打牌解析は従来どおりです。
+- 一致率取实打概率与首选概率之比的逐步平均。并列首选都算命中。实打概率低于 1% 计为恶手。立直与立直切牌分步统计，强制和受阻步骤不计。同牌手摸切合并，赤五独立。PxR 不提供 pt，按首选与实打的概率差（百分点）排序。仅分析实战决策，三家对手不变。
+- Agreement averages played probability divided by the maximum. Ties count as hits. Played probability below 1% counts as an error. Riichi and its conditional discard are scored separately. Forced and interrupted decisions are excluded. Identical discards merge, red fives stay distinct. PxR ranks mistakes by probability gap in percentage points, without pt estimates. Only actual decisions are scored. Opponents are unchanged.
+- 一致率は実打確率を最高確率で割った値の平均です。同率首位も的中とし、実打確率1%未満を悪手とします。立直と宣言牌を別々に集計し、強制・中断された選択は除外します。同一牌の手出しとツモ切りは合算し、赤牌は区別します。PxR は pt の推定を行わず、第一候補と実打の確率差（pp）で並べます。実戦の判断のみを対象とし、対戦相手は従来どおりです。
