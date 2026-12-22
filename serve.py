@@ -263,5 +263,7 @@ if __name__=='__main__':
   traceback.print_exc()
   if '--quiet' not in sys.argv:
    import ctypes
-   ctypes.windll.user32.MessageBoxW(None,'启动失败，请检查 runtime.log 中的运行环境说明。','雀研',16)
+   language=ctypes.windll.kernel32.GetUserDefaultUILanguage() & 1023
+   msg={4:'启动失败，请检查 runtime.log 中的运行环境说明。',17:'起動に失敗しました。runtime.log を確認してください。'}.get(language,'Startup failed. Check runtime.log for details.')
+   ctypes.windll.user32.MessageBoxW(None,msg,'雀研' if language in (4,17) else 'Queyan',16)
   else:raise

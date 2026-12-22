@@ -441,9 +441,1041 @@ body.reviewing .transport{min-height:35px}
 @media(orientation:landscape) and (max-height:540px){
 body.reviewing footer{height:66px}
 }
-</style></head>
+</style><style>
+.langPick{background:#13292f;color:#c7e2df;font:13px system-ui;cursor:pointer;border:1px solid #ffffff35;padding:5px 3px;max-width:100px;flex-shrink:0}
+.langPick option{background:#14252b}
+:lang(en) #report .line,:lang(en) .subsection,:lang(ja) .subsection,:lang(en) #report .row,:lang(en) #pop:not(.book) .row,:lang(en) #pop:not(.book) .line{flex-wrap:wrap}
+html:not(:lang(zh)) .bookTop .bookWrap,html:not(:lang(zh)) header,html:not(:lang(zh)) footer{overflow-x:auto;scrollbar-width:thin}
+html:not(:lang(zh)) .bookTop .bookWrap>*{flex-shrink:0}
+html:not(:lang(zh)) header button,html:not(:lang(zh)) footer button{padding-inline:7px;font-size:13px}
+html:not(:lang(zh)) .shortcuts{position:static;transform:none}
+html:not(:lang(zh)) .transport{overflow-x:auto}
+html:not(:lang(zh)) .grid>span{white-space:normal;overflow-wrap:anywhere}
+html:not(:lang(zh)) .journal small,html:not(:lang(zh)) .journal button,html:not(:lang(zh)) #report button{white-space:normal}
+html:not(:lang(zh)) .journal .tabs button{white-space:nowrap}
+html:not(:lang(zh)) .bookWrap .line{flex-wrap:wrap}
+html:not(:lang(zh)) .studyLinks button{font-size:13px;padding-inline:4px}
+html:not(:lang(zh)) .bookTop .tabs button{padding-inline:8px}
+html:not(:lang(zh)) .sumEntry .item{min-width:0;flex-wrap:wrap;white-space:normal}
+@media(max-width:850px){.langPick{width:74px;font-size:12px}html:not(:lang(zh)) .bookTop .tabs button{padding-inline:5px;font-size:12px}html:not(:lang(zh)) .dawn h1{font-size:24px}html:not(:lang(zh)) .dawn p{max-width:63%;font-size:12px}}
+
+.bookTop .bookWrap select.langPick{width:auto;min-width:84px;padding:5px 2px;max-width:104px}
+@media(max-width:700px){
+.bookTop .bookWrap select.langPick,header select.langPick{min-width:78px;padding:3px 1px;font-size:12px;width:78px}
+.bookTop .bookWrap .tabs{gap:0}
+html:not(:lang(zh)) .bookTop .bookWrap .tabs button{padding-inline:4px;font-size:12px}
+html:not(:lang(zh)) header button{padding-inline:5px;font-size:12px}
+}
+</style>
+<script>
+// Localize display strings only. MJAI, report keys, imported notes and saved choices stay untouched.
+const QL=(()=>{
+ const terms={
+ "雀研": ["Queyan", "雀研"],
+ "四麻半庄": ["Hanchan", "四人半荘戦"],
+ "雀": ["Q", "雀"],
+ "首页": ["Home", "ホーム"],
+ "对战": ["Play", "対局"],
+ "复盘": ["Review", "牌譜検討"],
+ "成长记录": ["Progress", "成績"],
+ "放弃当前半庄": ["Abandon this match", "現在の半荘を中断"],
+ "从东一局重新开始": ["Start over at East 1", "東一局からやり直す"],
+ "重开半庄": ["Restart", "半荘リセット"],
+ "本地四麻": ["Local riichi", "四人麻雀"],
+ "俯视": ["Top view", "真上"],
+ "外观": ["Style", "着せ替え"],
+ "设置": ["Settings", "設定"],
+ "切换全屏": ["Fullscreen", "全画面"],
+ "正在连接本机牌桌": ["Connecting to the table", "卓に接続中"],
+ "东": ["E", "東"],
+ "南": ["S", "南"],
+ "西": ["W", "西"],
+ "北": ["N", "北"],
+ "白": ["White", "白"],
+ "发": ["Green", "發"],
+ "中": ["Red", "中"],
+ "一二三四五六七八九": ["123456789", "一二三四五六七八九"],
+ "赤五": ["Red five", "赤五"],
+ "万": ["m", "萬"],
+ "筒": ["p", "筒"],
+ "索": ["s", "索"],
+ "标记和笔记保存在本机": ["Flags and notes are saved locally", "マークとメモは端末に保存されます"],
+ "本机批注待同步": ["Notes pending sync", "メモの同期待ち"],
+ "海青": ["Lagoon", "青海"],
+ "竞技原版": ["Classic", "競技卓"],
+ "银灰圆角": ["Silver curves", "シルバー・丸角"],
+ "象牙": ["Ivory", "象牙"],
+ "琥珀": ["Amber", "琥珀"],
+ "青岚": ["Pines", "青嵐"],
+ "山影": ["Mist", "山影"],
+ "黄铜细边": ["Brass", "真鍮縁"],
+ "松岚": ["Pine", "松風"],
+ "胡桃木": ["Walnut", "ウォールナット"],
+ "暖瓷": ["Warm porcelain", "暖白"],
+ "竹青": ["Bamboo", "青竹"],
+ "汐音": ["Tide", "潮音"],
+ "青海波": ["Waves", "青海波"],
+ "蓝白瓷": ["Porcelain", "染付"],
+ "群青": ["Ultramarine", "群青"],
+ "雾银": ["Mist silver", "銀霞"],
+ "白瓷": ["White porcelain", "白磁"],
+ "珊瑚": ["Coral", "珊瑚"],
+ "墨金": ["Onyx", "墨金"],
+ "几何镶线": ["Inlay", "象嵌"],
+ "黑牌": ["Black", "黒牌"],
+ "墨绿": ["Forest", "深緑"],
+ "切角黑金": ["Black & gold", "黒金・隅切り"],
+ "玄墨": ["Ink", "玄墨"],
+ "鎏金": ["Gold", "金箔"],
+ "初樱": ["Sakura", "初桜"],
+ "疏影": ["Blossoms", "花影"],
+ "朱砂印": ["Vermilion", "朱印"],
+ "绛梅": ["Plum", "紅梅"],
+ "樱木": ["Cherry", "桜木"],
+ "玉白": ["Jade", "白玉"],
+ "绯樱": ["Pink", "緋桜"],
+ "星野": ["Orbit", "星野"],
+ "星轨": ["Star trails", "星の軌跡"],
+ "冷银刻度": ["Silver dial", "銀目盛り"],
+ "靛夜": ["Midnight", "藍夜"],
+ "石墨蓝": ["Slate", "石青"],
+ "霜白": ["Frost", "霜白"],
+ "冰川": ["Glacier", "氷河"],
+ "无法打开浏览器存储": ["Browser storage unavailable", "ブラウザの保存領域にアクセスできません"],
+ "桌布保存失败": ["Could not save the cloth", "マットを保存できません"],
+ "请检查浏览器存储空间": ["Check browser storage space", "空き容量をご確認ください"],
+ "自定义桌布": ["Custom cloth", "マット画像"],
+ "换图": ["Replace", "変更"],
+ "选择图片": ["Choose image", "画像を選択"],
+ "使用预设": ["Use preset", "既定の柄"],
+ "使用图片": ["Use image", "画像を使用"],
+ "移除图片": ["Remove", "画像を削除"],
+ "亮度": ["Brightness", "明るさ"],
+ "缩放": ["Zoom", "拡大率"],
+ "水平": ["Horizontal", "左右"],
+ "垂直": ["Vertical", "上下"],
+ "仅本浏览器": ["This browser only", "このブラウザのみ"],
+ "正在生成预览": ["Creating preview", "プレビュー作成中"],
+ "请选择": ["Choose", "選択してください"],
+ "内的": ["or less", "以下の"],
+ "或": ["or", "または"],
+ "请使用不超过": ["Use an image of up to", "上限は"],
+ "万像素": ["× 10,000 pixels", "万画素"],
+ "比例适中的图片": ["with a standard aspect ratio", "極端な縦横比の画像は使えません"],
+ "无法读取图片": ["Cannot read image", "画像を読み込めません"],
+ "请换一张": ["Choose another image", "別の画像を選択してください"],
+ "东一局": ["East 1", "東一局"],
+ "桌布": ["Cloth", "マット"],
+ "桌框": ["Frame", "卓枠"],
+ "牌面": ["Faces", "牌面"],
+ "牌背": ["Backs", "牌背"],
+ "牌桌外观": ["Table style", "卓の着せ替え"],
+ "自由搭配": ["Customize", "カスタム"],
+ "预览中": ["Preview", "プレビュー中"],
+ "取消": ["Cancel", "キャンセル"],
+ "应用外观": ["Apply", "適用"],
+ "请在操作结束后切换外观": ["Finish this action before changing the table", "操作が終わってから着せ替えてください"],
+ "三维麻将牌验收桌": ["3D riichi table", "3D麻雀卓"],
+ "点差": ["Gap", "点差"],
+ "点": ["pts", "点"],
+ "余": ["Left", "残り"],
+ "枚": ["tiles", "枚"],
+ "本场": ["honba", "本場"],
+ "供托": ["Sticks", "供託"],
+ "第": ["No.", "第"],
+ "巡": ["turn", "巡目"],
+ "下家": ["Right", "下家"],
+ "对家": ["Across", "対面"],
+ "上家": ["Left", "上家"],
+ "摸切": ["Tsumogiri", "ツモ切り"],
+ "手切": ["Tedashi", "手出し"],
+ "超出牌数": ["Too many tiles", "枚数超過"],
+ "自家": ["You", "自家"],
+ "东南西北": ["ESWN", "東南西北"],
+ "立": ["R", "立"],
+ "再点一次确认": ["Tap again to confirm", "もう一度タップで確定"],
+ "选择鸣牌": ["Select a call", "鳴きを選択"],
+ "或点过": ["or pass", "またはパス"],
+ "点选手牌": ["Choose a tile", "牌を選択"],
+ "再点确认": ["tap again to confirm", "再タップで確定"],
+ "已暂停": ["Paused", "一時停止中"],
+ "等待出牌": ["Waiting", "打牌待ち"],
+ "立直": ["Riichi", "リーチ"],
+ "切": ["Discard", "切り"],
+ "碰": ["Pon", "ポン"],
+ "吃": ["Chi", "チー"],
+ "暗杠": ["Closed kan", "暗槓"],
+ "加杠": ["Added kan", "加槓"],
+ "明杠": ["Open kan", "大明槓"],
+ "和牌": ["Win", "和了"],
+ "九种九牌": ["Kyuushu kyuuhai", "九種九牌"],
+ "跳过": ["Pass", "パス"],
+ "连接中断": ["Disconnected", "接続が切れました"],
+ "单局重打已暂停": ["Replay paused", "打ち直しを中断しました"],
+ "返回复盘": ["Back to review", "検討に戻る"],
+ "牌桌已暂停": ["Play paused", "対局を一時停止しました"],
+ "恢复已保存的牌局": ["Resume saved game", "保存した対局を再開"],
+ "摸": ["Drawn", "ツモ"],
+ "手": ["hand", "手"],
+ "自摸": ["Tsumo", "ツモ"],
+ "荣和": ["Ron", "ロン"],
+ "选择第二张牌": ["Pick a second tile", "2枚目を選択"],
+ "选择宣言牌": ["Choose a riichi discard", "宣言牌を選択"],
+ "确认九种九牌": ["Declare kyuushu kyuuhai", "九種九牌で流局"],
+ "返回": ["Back", "戻る"],
+ "杠": ["Kan", "カン"],
+ "种": ["options", "通り"],
+ "鸣无": ["No calls", "鳴きなし"],
+ "自动和牌": ["Auto win", "自動和了"],
+ "自动摸切": ["Auto discard", "自動ツモ切り"],
+ "撤回": ["Undo", "一手戻す"],
+ "原线对比": ["Compare", "元の進行と比較"],
+ "原山重打": ["Original wall", "元の山"],
+ "模拟余山": ["Simulated wall", "推定の山"],
+ "录像节奏": ["Normal", "標準"],
+ "快练": ["Fast", "速い"],
+ "极速": ["Turbo", "最速"],
+ "继续": ["Resume", "再開"],
+ "暂停": ["Pause", "一時停止"],
+ "上局结算": ["Last hand", "前局の結果"],
+ "已标记": ["Flagged", "マーク済み"],
+ "标记此手": ["Flag turn", "マーク"],
+ "备用动作": ["Fallback", "代替打牌"],
+ "次": ["times", "回"],
+ "轮到你了": ["Your turn", "あなたの番"],
+ "本页实战": ["This session", "今回の対局"],
+ "最近": ["Last", "直近"],
+ "次以内": ["samples", "回まで"],
+ "中位数": ["Median", "中央値"],
+ "出牌请求到首帧提交": ["Input to first frame", "打牌から初回描画"],
+ "上一动作后额外等待": ["Extra delay after action", "操作後の待ち時間"],
+ "动画帧间隔": ["Frame interval", "描画間隔"],
+ "放铳": ["Deal-in", "放銃"],
+ "查看结算": ["Results", "結果を見る"],
+ "三家和流局": ["Triple ron draw", "三家和"],
+ "四杠散了": ["Four kans", "四槓散了"],
+ "四风连打": ["Four winds", "四風連打"],
+ "四家立直": ["Four riichi", "四家立直"],
+ "流局满贯": ["Nagashi mangan", "流し満貫"],
+ "荒牌流局": ["Exhaustive draw", "荒牌平局"],
+ "重开后将从东一局重新发牌": ["Restart at East 1", "東一局から配り直します"],
+ "当前半庄的进度和标记会丢弃": ["Progress and flags for this match will be lost", "この半荘の進行とマークは失われます"],
+ "已打完的小局也不计入历史或成长统计": ["Finished hands in this match will not count toward your stats", "終了した局も履歴と成績には残りません"],
+ "等待当前动作": ["Waiting for action", "操作待ち"],
+ "放弃并重开": ["Restart match", "新しい半荘を開始"],
+ "正在重新发牌": ["Dealing", "配牌中"],
+ "牌局已变化": ["The game has changed", "対局状況が変わりました"],
+ "请刷新后再试": ["Refresh and retry", "再読み込みしてください"],
+ "已重开半庄": ["New match started", "半荘を開始しました"],
+ "上一场未入库": ["Previous match discarded", "前の半荘は保存されません"],
+ "牌桌设置": ["Table settings", "卓の設定"],
+ "整套与混搭": ["Themes & custom styles", "テーマとカスタム"],
+ "基础桌布": ["Base cloth", "マットの色"],
+ "松绿": ["Pine", "松緑"],
+ "岩灰": ["Slate", "石灰"],
+ "基础牌背": ["Base backs", "牌背の色"],
+ "深蓝": ["Navy", "紺"],
+ "青瓷": ["Celadon", "青磁"],
+ "画面精度": ["Graphics", "画質"],
+ "标准": ["Standard", "標準"],
+ "精细": ["High", "高"],
+ "超清": ["Ultra", "最高"],
+ "节奏": ["Speed", "速度"],
+ "音效": ["Sound", "効果音"],
+ "已开启": ["On", "オン"],
+ "已关闭": ["Off", "オフ"],
+ "本手手切": ["Tedashi", "手出し"],
+ "摸切提示": ["Tsumogiri indicator", "ツモ切り表示"],
+ "切换自动": ["Switch auto", "自動"],
+ "手动": ["Manual", "手動"],
+ "锁定排列": ["Lock order", "並びを固定"],
+ "手动模式拖动暗手": ["Drag tiles in manual mode", "手動では手牌をドラッグ"],
+ "摸牌留在右侧": ["Drawn tile stays on the right", "ツモ牌は右端に固定"],
+ "左键出牌": ["Click to discard", "左クリックで打牌"],
+ "右键摸切": ["Right-click to tsumogiri", "右クリックでツモ切り"],
+ "跳过或撤销": ["pass or cancel", "パス・取消"],
+ "立直后选宣言牌": ["Choose a discard after riichi", "リーチ後に宣言牌を選択"],
+ "空格暂停": ["Space to pause", "スペースで一時停止"],
+ "中盘悬停看点差": ["Hover over the center for score gaps", "中央にカーソルを合わせて点差を表示"],
+ "鸣牌时可点组合按钮": ["Choose a meld button", "鳴きは組み合わせを選ぶか"],
+ "或直接点手中两张牌": ["or select two tiles in your hand", "手牌を2枚選択"],
+ "右键撤销第一张": ["Right-click to deselect", "右クリックで選択解除"],
+ "再右键跳过": ["again to pass", "もう一度でパス"],
+ "录像节奏保留观察时间": ["Normal speed gives you time to watch", "標準速度なら動作を確認できます"],
+ "快练和极速缩短停顿": ["Fast and Turbo shorten pauses", "高速では待ち時間を短縮します"],
+ "自动摸切会放弃鸣牌与立直": ["Auto discard skips calls and riichi", "自動ツモ切り中は鳴きとリーチを見送ります"],
+ "和牌单独控制": ["Auto win is separate", "自動和了は別設定です"],
+ "四麻半庄按": ["Four-player hanchan using", "四人半荘戦"],
+ "天凤规则运行": ["Tenhou rules", "天鳳ルール"],
+ "可连庄": ["Dealer repeats", "連荘あり"],
+ "西入或击飞结束": ["West extension and bankruptcy apply", "西入・トビあり"],
+ "牌局保存在本机": ["Saved locally", "対局は端末に保存"],
+ "请先结束重打": ["Finish the replay first", "打ち直しを終了してください"],
+ "实战": ["3D view", "対局視点"],
+ "当前动作完成后可打开记录": ["Wait for this action to finish", "操作が終わるまでお待ちください"],
+ "请在自己的决策点标记": ["Flag on your own turn", "自分の選択時にマークできます"],
+ "生涯统计": ["Career", "通算成績"],
+ "成长趋势": ["Trends", "成績推移"],
+ "全部牌谱": ["Matches", "牌譜一覧"],
+ "复习夹": ["Study", "復習"],
+ "一致率": ["Agreement", "一致率"],
+ "首选命中率": ["Top-pick rate", "第一候補一致率"],
+ "恶手率": ["Blunder rate", "悪手率"],
+ "每步损失": ["Loss / move", "平均損失"],
+ "恶手损失": ["Blunder loss", "悪手損失"],
+ "场": ["matches", "戦"],
+ "立直切牌": ["Riichi discard", "宣言牌"],
+ "和牌机会": ["Win decision", "和了判断"],
+ "鸣牌响应": ["Call decision", "鳴き判断"],
+ "立直判断": ["Riichi decision", "リーチ判断"],
+ "副露手打牌": ["Open hand", "副露後の打牌"],
+ "门清打牌": ["Closed hand", "門前の打牌"],
+ "完成半庄后显示顺位走势": ["Finish a match to see your trend", "半荘終了後に推移を表示します"],
+ "均顺": ["Avg. place", "平均順位"],
+ "四人麻将": ["4 players", "四人麻雀"],
+ "东南战": ["Hanchan", "東南戦"],
+ "继续未完的半庄": ["Resume match", "半荘を再開"],
+ "与": ["vs", "対"],
+ "对局": ["Match", "対局"],
+ "三位本地对手": ["Three local opponents", "対戦相手は3人のAI"],
+ "赛后逐手复盘": ["Review every decision", "終局後に一手ずつ検討"],
+ "继续对战": ["Resume", "対局再開"],
+ "开始半庄": ["Play hanchan", "半荘開始"],
+ "复盘上一场": ["Last match", "前回の検討"],
+ "导入牌谱": ["Import", "牌譜を取込"],
+ "我的生涯": ["My career", "通算成績"],
+ "详细统计": ["Details", "詳細"],
+ "完成半庄": ["Matches", "半荘数"],
+ "平均顺位": ["Avg. place", "平均順位"],
+ "一位率": ["1st place", "トップ率"],
+ "和了率": ["Win rate", "和了率"],
+ "放铳率": ["Deal-in rate", "放銃率"],
+ "最近对局": ["Recent matches", "最近の対局"],
+ "位": ["place", "位"],
+ "局": ["hands", "局"],
+ "完成第一场后": ["After your first match", "初戦終了後"],
+ "顺位": ["Place", "順位"],
+ "点数与复盘入口会显示在这里": ["scores and reviews will appear here", "点数と検討へのリンクを表示します"],
+ "复习计划": ["Study queue", "復習リスト"],
+ "待讨论": ["Discuss", "要検討"],
+ "有笔记": ["Notes", "メモあり"],
+ "仅手动": ["Manual only", "手動のみ"],
+ "全部可判步骤": ["All scored moves", "全評価対象"],
+ "副露率": ["Call rate", "副露率"],
+ "立直率": ["Riichi rate", "立直率"],
+ "流局率": ["Draw rate", "流局率"],
+ "玩家生涯": ["Career stats", "通算成績"],
+ "全部": ["All", "すべて"],
+ "近": ["Last", "直近"],
+ "半庄": ["Hanchan", "半荘"],
+ "小局": ["Hands", "局数"],
+ "平均终局点": ["Avg. score", "平均終局点"],
+ "连对率": ["Top two", "連対率"],
+ "最长连续避四": ["Longest non-4th streak", "連続ラス回避"],
+ "平均顺位走势": ["Average placement", "平均順位の推移"],
+ "滚动": ["Rolling", "移動平均"],
+ "越高越好": ["Higher is better", "上ほど好成績"],
+ "顺位分布": ["Placement", "順位分布"],
+ "攻守统计": ["Offense & defense", "攻守成績"],
+ "包含自动操作": ["Includes automatic actions", "自動操作を含む"],
+ "自摸占和了": ["Tsumo / wins", "ツモ和了割合"],
+ "立直后和了": ["Win after riichi", "立直時和了率"],
+ "副露后和了": ["Open win rate", "副露時和了率"],
+ "副露后放铳": ["Open deal-in", "副露時放銃率"],
+ "平均和了入账": ["Avg. win gain", "平均和了収入"],
+ "平均放铳支出": ["Avg. deal-in cost", "平均放銃支出"],
+ "统计口径": ["How we count", "集計方法"],
+ "按已完成半庄入库顺序统计": ["Completed matches in save order", "終了した半荘を保存順に集計"],
+ "含导入记录": ["including imports", "取込分を含む"],
+ "不含重打": ["Excludes replays", "打ち直し"],
+ "示例或未完成对局": ["examples and unfinished matches", "サンプル・未完の半荘は除外"],
+ "连对指一位或二位": ["Top two counts first and second", "連対は1位または2位"],
+ "走势从所选范围第一场起算": ["Trends start at the first selected match", "選択範囲の初戦から集計"],
+ "不足": ["Use available data below", "対象が"],
+ "场按实际场数": ["matches", "戦未満なら実戦数で集計"],
+ "每次连庄单算一局": ["Dealer repeats count as separate hands", "連荘は別の局として扱います"],
+ "流局含途中流局": ["Draws include abortive draws", "途中流局を含む"],
+ "副露计吃": ["Calls include chi", "副露はチー"],
+ "大明杠": ["open kan", "大明槓"],
+ "不含暗杠": ["Closed kans excluded", "暗槓は除外"],
+ "立直须成立": ["Only accepted riichi count", "立直は成立時のみ"],
+ "多人荣和时放铳计一局": ["Multiple ron counts as one deal-in", "複数ロンは放銃1局"],
+ "支出累加": ["costs are summed", "支出は合算"],
+ "入账和支出取和牌事件点差": ["Gains and costs use the win settlement", "収支は和了時の点数移動"],
+ "含结算分配的本场与供托": ["including honba and awarded riichi sticks", "本場と配分された供託込み"],
+ "不扣另记的立直棒": ["Separately posted sticks are not deducted", "別払いの立直棒は控除しません"],
+ "无分母显示横线": ["A dash means no observations", "該当なしは横線で表示"],
+ "牌谱不完整": ["Incomplete record", "牌譜が不完全です"],
+ "请等当前动作完成": ["Please wait for this action", "操作が終わるまでお待ちください"],
+ "正在读取本机牌谱": ["Loading matches", "牌譜を読み込み中"],
+ "正在整理本机记录": ["Indexing matches", "牌譜を整理中"],
+ "暂无同期": ["No prior period", "比較期間なし"],
+ "百分点": ["pp", "ポイント"],
+ "所选范围内暂无符合口径的步骤": ["No scored moves in this range", "範囲内に評価対象がありません"],
+ "单场": ["Single match", "1戦"],
+ "截至本场的": ["Through this match", "この対局までの"],
+ "点击打开这场复盘": ["Open match review", "この対局を検討"],
+ "实打概率": ["Played probability", "実打確率"],
+ "最高概率": ["Top probability", "最高確率"],
+ "步同首选": ["top picks", "手が第一候補"],
+ "步低于": ["moves below", "手が未満"],
+ "每场恶手合计后取平均": ["Average total blunder loss per match", "1戦あたりの悪手損失合計"],
+ "步恶手": ["blunders", "手の悪手"],
+ "累计损失": ["Total loss", "累計損失"],
+ "点击查看损失较大的手": ["Review costly moves", "損失の大きな手を検討"],
+ "步": ["moves", "手"],
+ "场中已有": ["available", "戦中"],
+ "个可判步骤": ["scored moves", "手が評価対象"],
+ "对比前": ["vs previous", "前期比"],
+ "逐场": ["Per match", "対局別"],
+ "三台对照": ["Compare all", "3タイプ比較"],
+ "按左右键选场": ["Arrow keys select", "左右キーで選択"],
+ "回车打开复盘": ["Enter to review", "Enterで検討"],
+ "每点一场": ["One point per match", "1点が1戦"],
+ "横轴为对局序号": ["X-axis shows match number", "横軸は対局番号"],
+ "每点统计截至该场的最近": ["Each point covers the last", "各点はその対局までの直近"],
+ "不足时按实际场数": ["Uses available matches", "不足時は実戦数で集計"],
+ "点击曲线回看原局": ["Click the chart to review", "グラフから牌譜を開く"],
+ "哪些决策损失最多": ["Where do you lose the most?", "損失の大きい判断"],
+ "按总损失排序": ["Sorted by total loss", "損失合計順"],
+ "暂无可判步骤": ["No scored decisions", "評価対象なし"],
+ "点击分类": ["Select a category", "分類を選択"],
+ "复习每场损失最大的一手": ["Review the costliest move in each match", "各対局で最も損失の大きい手を復習"],
+ "判定的": ["rated by", "の評価"],
+ "占总估算损失的": ["of total estimated loss", "推定損失に占める割合"],
+ "合计": ["Total", "合計"],
+ "按损失复习": ["Study by loss", "損失順で復習"],
+ "指标口径与阅读建议": ["Reading the chart", "指標と見方"],
+ "选择一张指标卡切换纵轴": ["Choose a metric to change the Y-axis", "指標を選んで縦軸を変更"],
+ "卡片与右侧分类按顶部时间范围及所选模型统计": ["Cards and categories use the selected range and policy", "指標と分類は選択期間・タイプ別に集計"],
+ "曲线可单独切换滚动场数": ["Change the rolling window separately", "移動平均の期間は個別に変更可能"],
+ "满两个等长区间才显示与前一期的差值": ["Deltas require two full periods", "同じ長さの2期間が揃うと前期差を表示"],
+ "先看首选命中率和一致率是否上升": ["Look for rising top-pick and agreement rates", "第一候補一致率と一致率の上昇"],
+ "再看恶手率和每步损失有没有下降": ["then falling blunder rate and loss per move", "悪手率と平均損失の低下に注目"],
+ "短期顺位波动不会直接进入一致率": ["Short-term results do not enter agreement", "短期の順位変動は一致率に直接影響しません"],
+ "不同局面难度和自动操作会影响这些数字": ["Difficulty and automatic actions affect these metrics", "局面の難易度と自動操作で数値は変動します"],
+ "命中率": ["Hit rate", "一致率"],
+ "恶手率和平均损失按可判步数加权": ["blunder rate and mean loss are weighted by scored moves", "悪手率と平均損失は評価対象手数で加重"],
+ "恶手损失按有可判结果的场数平均": ["Blunder loss is averaged over scored matches", "悪手損失は評価対象のある対局で平均"],
+ "实际立直可拆成两步": ["Riichi may count as two decisions", "リーチは宣言と打牌の2手に分けて評価"],
+ "强制": ["Forced", "強制"],
+ "受阻及缺模型数据的步骤跳过": ["blocked and unscored actions excluded", "不成立・データ欠損は除外"],
+ "和牌机会优先分类": ["Win decisions take priority", "和了判断を優先"],
+ "鸣牌响应包括选择跳过": ["Call decisions include passes", "鳴き判断にはパスを含む"],
+ "旧谱按报告入库时间排序": ["Older records use report save time", "旧牌譜はレポート保存順"],
+ "示例对局不计入": ["Examples excluded", "サンプルは対象外"],
+ "没有符合条件的对局": ["No matching games", "該当する対局なし"],
+ "起始座位": ["Starting seat", "開始時の自風"],
+ "点数": ["Score", "点数"],
+ "首选命中": ["Top pick", "第一候補"],
+ "恶手": ["Blunder", "悪手"],
+ "可判": ["Scored", "対象"],
+ "续看": ["Resume", "続き"],
+ "共": ["Total", "計"],
+ "条": ["items", "件"],
+ "上一页": ["Previous", "前へ"],
+ "下一页": ["Next", "次へ"],
+ "已完成": ["Completed", "終了"],
+ "按本机存档时间排列": ["Sorted by save time", "保存日時順"],
+ "备份全部牌谱": ["Back up all", "全牌譜を保存"],
+ "导入": ["Import", "取込"],
+ "恢复": ["Restore", "復元"],
+ "同步目录": ["Sync folder", "フォルダー同期"],
+ "已完成半庄": ["Completed games", "終了した半荘"],
+ "含标记及笔记": ["with flags and notes", "マーク・メモ付き"],
+ "重复不覆盖": ["Duplicates kept unchanged", "重複は上書きしません"],
+ "查日期": ["Search date", "日付"],
+ "场次": ["Match", "対局"],
+ "编号或个人笔记": ["ID or notes", "番号・メモで検索"],
+ "全部顺位": ["All places", "全順位"],
+ "一位": ["1st", "1位"],
+ "二位": ["2nd", "2位"],
+ "三位": ["3rd", "3位"],
+ "四位": ["4th", "4位"],
+ "最新在前": ["Newest", "新しい順"],
+ "最早在前": ["Oldest", "古い順"],
+ "平均损失从高到低": ["Highest loss", "平均損失の大きい順"],
+ "一致率从低到高": ["Lowest agreement", "一致率の低い順"],
+ "自对局示例": ["Self-play sample", "自動対局例"],
+ "不参与统计": ["Unranked", "集計対象外"],
+ "导出所有场次指标": ["Export stats", "全成績を書き出す"],
+ "跨场复习": ["Study across matches", "対局をまたいで復習"],
+ "先看损失大的决策": ["Costliest first", "損失の大きい順"],
+ "标记": ["Flags", "マーク"],
+ "讨论和笔记来自当前浏览器": ["Discussions and notes are local", "検討リストとメモはブラウザに保存"],
+ "全部恶手": ["All blunders", "全悪手"],
+ "分类重点": ["By category", "分類別"],
+ "开始盲测": ["Quiz", "再挑戦"],
+ "暂无符合条件的决策": ["No matching decisions", "該当する手がありません"],
+ "可在复盘时按": ["In review press", "検討中に"],
+ "或在右侧写下笔记": ["or add a note in the panel", "またはメモを入力"],
+ "有": ["Pending", "対象"],
+ "场正在生成报告": ["reports in progress", "戦の解析中"],
+ "完成后刷新记录": ["Refresh when ready", "完了後に更新"],
+ "旧版有": ["Older version", "旧版に"],
+ "场尚未打完": ["unfinished matches", "戦の未完対局"],
+ "请从对应版本续打": ["Resume in that version", "元の版で再開してください"],
+ "份存档读取失败": ["records failed to load", "件の読み込みに失敗"],
+ "未纳入统计": ["excluded", "対象外"],
+ "尚无完整半庄": ["No matches yet", "対局履歴なし"],
+ "打完第一场": ["Finish your first match", "初戦の終了後"],
+ "三台": ["All three", "3タイプの"],
+ "的复盘结果会在这里形成记录": ["reviews will appear here", "解析結果がここに表示されます"],
+ "恢复备份": ["Restore backup", "バックアップ復元"],
+ "刷新": ["Refresh", "更新"],
+ "返回牌桌": ["Table", "卓に戻る"],
+ "返回结算": ["Results", "結果に戻る"],
+ "新半庄": ["New match", "新規対局"],
+ "仅统计有手动记录的判断": ["Only recorded manual decisions", "手動記録のある判断のみ"],
+ "场有手动记录": ["matches with manual moves", "戦に手動記録あり"],
+ "自动动作及来源未知的旧谱不计入": ["Excludes automatic moves and older moves of unknown origin", "自動操作・操作元不明の旧牌譜は対象外"],
+ "单场复盘仍展示全部步骤": ["Individual reviews still show all moves", "個別検討は全手表示"],
+ "恢复全部": ["Show all", "全件表示"],
+ "存档时间": ["Saved", "保存日時"],
+ "编号": ["ID", "番号"],
+ "版本": ["Version", "バージョン"],
+ "局数": ["Hands", "局数"],
+ "终局点数": ["Final score", "終局点"],
+ "模型": ["Policy", "モデル"],
+ "可判步数": ["Scored moves", "評価対象手数"],
+ "恶手数": ["Blunders", "悪手数"],
+ "恶手总损失": ["Blunder loss", "悪手損失合計"],
+ "手动可判步数": ["Manual moves", "手動評価手数"],
+ "手动一致率": ["Manual agreement", "手動一致率"],
+ "手动首选命中率": ["Manual top picks", "手動第一候補一致率"],
+ "手动恶手率": ["Manual blunders", "手動悪手率"],
+ "手动每步损失": ["Manual loss per move", "手動平均損失"],
+ "全部对局指标": ["Match stats", "対局成績"],
+ "已到最后一题": ["Last question", "最後の問題です"],
+ "本视角": ["This seat", "選択中の視点"],
+ "你": ["You", "自分"],
+ "打": ["Discard", "打"],
+ "此前": ["Previously", "直前"],
+ "了": ["done", "済み"],
+ "被鸣": ["Called", "鳴かれた牌"],
+ "鸣后打": ["Discard after call", "鳴いた後の打牌"],
+ "被": ["by", "相手"],
+ "点击定位": ["Go to turn", "該当手へ移動"],
+ "副露记录": ["Calls", "副露履歴"],
+ "实战牌河": ["Live river", "実戦の河"],
+ "复盘牌河": ["Review river", "検討の河"],
+ "按实战收走被鸣牌": ["Remove called tiles", "鳴かれた牌を河から除く"],
+ "亮": ["Bright", "明"],
+ "暗": ["Dim", "暗"],
+ "半透": ["Faded", "半透明"],
+ "自动理牌": ["Auto sort", "自動理牌"],
+ "手动理牌": ["Manual sort", "手動理牌"],
+ "排列锁定": ["Order locked", "並び固定"],
+ "已恢复自动排序": ["Auto sort on", "自動理牌に戻しました"],
+ "左右拖动暗手": ["Drag to reorder", "左右にドラッグして理牌"],
+ "轻点出牌": ["Tap to discard", "タップで打牌"],
+ "摸牌固定在最右": ["Draw stays on the right", "ツモ牌は右端"],
+ "已锁定当前排列": ["Order locked", "並びを固定しました"],
+ "点击仍可出牌": ["You can still discard", "打牌は可能です"],
+ "还没有已完成的半庄": ["No completed matches", "終了した半荘がありません"],
+ "正在打包": ["Packing", "作成中"],
+ "已生成": ["Created", "作成済み"],
+ "场完整牌谱": ["match records", "戦分の牌譜"],
+ "含暗手与个人笔记": ["includes concealed hands and notes", "手牌とメモを含む"],
+ "备份中止": ["Backup stopped", "バックアップ中止"],
+ "单场文件过大": ["Match file too large", "牌譜ファイルが大きすぎます"],
+ "单条过大": ["Record too large", "1件の容量が大きすぎます"],
+ "请选择雀研牌谱备份": ["Choose a Queyan backup", "雀研のバックアップを選択"],
+ "文件条数不完整": ["Incomplete file", "件数が一致しません"],
+ "已保留成功记录": ["Valid records kept", "成功分は保存済み"],
+ "正在检查第": ["Checking", "確認中"],
+ "新增": ["Added", "追加"],
+ "重复": ["Duplicates", "重複"],
+ "保留本地冲突笔记": ["Conflicting notes kept locally", "競合メモを端末に保持"],
+ "失败": ["Failed", "失敗"],
+ "本手待牌未能核实": ["Waits unavailable", "待ち牌を確認できません"],
+ "后未听牌": ["No tenpai after", "切りでノーテン"],
+ "未见": ["Unseen", "未見"],
+ "活山": ["Live wall", "山残り"],
+ "未见枚数": ["Unseen tiles", "見えていない枚数"],
+ "待牌比较": ["Compare waits", "待ち比較"],
+ "舍牌振听": ["Discard furiten", "捨て牌フリテン"],
+ "已切": ["Discarded", "既に切った牌"],
+ "切后振听": ["Furiten after discard", "打牌後フリテン"],
+ "本张也是待牌": ["This tile is a wait", "この牌も待ち牌"],
+ "立直后见逃": ["Passed after riichi", "リーチ後の見逃し"],
+ "同巡振听": ["Temporary furiten", "同巡内フリテン"],
+ "见逃后尚未解除": ["Still furiten after passing", "見逃しによるフリテン継続中"],
+ "实": ["Played", "実打"],
+ "当前": ["Current", "現在"],
+ "全部待牌禁荣和": ["No ron on any wait", "全待ちでロン不可"],
+ "所选切牌后未听": ["Selected discard leaves no tenpai", "選択した打牌ではノーテン"],
+ "按此": ["Replay with", "この"],
+ "切牌续打": ["discard to replay", "打牌で再開"],
+ "牌形待牌": ["Shape waits", "形の待ち"],
+ "未判役": ["Yaku unchecked", "役未判定"],
+ "赤五合计": ["Red fives included", "赤五を合算"],
+ "振听可自摸": ["Tsumo allowed in furiten", "フリテンでもツモ和了可"],
+ "表示旧谱余山不全": ["Older wall data incomplete", "旧牌譜は山情報が不完全"],
+ "应": ["Response", "応答"],
+ "鸣后": ["After call", "副露後"],
+ "受阻": ["Preempted", "不成立"],
+ "收起": ["Collapse", "閉じる"],
+ "从起点按自家决策次序排列": ["Your decisions from the starting point", "開始地点から自分の選択順"],
+ "鸣杠后摸牌与巡次可能错位": ["Calls and kans may shift draws and turns", "鳴きやカンでツモと巡目がずれる場合があります"],
+ "原局": ["Original", "元の局"],
+ "本次重打": ["Replay", "打ち直し"],
+ "首次差异": ["First difference", "最初の相違"],
+ "次选择": ["decisions", "回目の選択"],
+ "当前进度": ["Progress", "現在地"],
+ "流局": ["Draw", "流局"],
+ "续打中": ["In play", "対局中"],
+ "单次结果仅供比较": ["One outcome is only a comparison", "1回の結果は比較用です"],
+ "不能当作期望收益": ["not an expected value", "期待値ではありません"],
+ "已经在重打起点": ["Already at the start", "開始地点です"],
+ "已退回上一次选择": ["Last choice undone", "前の選択に戻りました"],
+ "自动操作已关闭": ["Automation off", "自動操作を解除"],
+ "此浏览器不支持目录同步": ["Folder sync unavailable in this browser", "このブラウザはフォルダー同期非対応です"],
+ "请用": ["Use", "使用"],
+ "打开同一网址": ["to open the same URL", "で同じURLを開くか"],
+ "或使用备份与导入": ["or use backup and import", "バックアップと取込を利用してください"],
+ "选择两台电脑都能访问的私人目录": ["Choose a shared private folder", "両方のPCで開ける専用フォルダーを選択"],
+ "将双向合并已完成牌谱": ["Merge completed games both ways", "終了した対局を双方向に統合"],
+ "暗手": ["Concealed hands", "手牌"],
+ "标记与个人笔记": ["flags and personal notes", "マーク・メモ"],
+ "只在本次点击时执行": ["Runs once", "今回のみ実行"],
+ "旧记录不会被删除": ["Old records will be kept", "既存の牌譜は削除しません"],
+ "同步未完成": ["Sync incomplete", "同期未完了"],
+ "取回": ["Received", "受信"],
+ "写入": ["Written", "書込"],
+ "保留冲突笔记": ["Conflicts kept", "競合メモを保持"],
+ "已跳过": ["Skipped", "スキップ"],
+ "部分响应受阻": ["Some actions preempted", "一部の応答は不成立"],
+ "未成立": ["Not accepted", "不成立"],
+ "其他响应优先": ["Another call took priority", "他の応答が優先"],
+ "包牌": ["Pao", "責任払い"],
+ "付": ["pays", "支払"],
+ "含本场": ["incl. honba", "本場込み"],
+ "每家": ["each", "オール"],
+ "子家": ["Non-dealer", "子"],
+ "亲家": ["Dealer", "親"],
+ "每家另付": ["Extra per player", "各家追加"],
+ "支付": ["Paid", "支払"],
+ "收取": ["Received", "受取"],
+ "重打结束": ["Replay over", "打ち直し終了"],
+ "本局结算": ["Hand result", "局結果"],
+ "半庄结束": ["Match over", "対局終了"],
+ "小局结算": ["Hand results", "局結果"],
+ "开局供托": ["Carry-in", "開始時の供託"],
+ "根": ["sticks", "本"],
+ "本局立直": ["New riichi", "この局の立直"],
+ "一炮多响": ["Multiple ron", "複数ロン"],
+ "分别结算": ["Separate payments", "個別に精算"],
+ "本场和供托归首位和牌者": ["First winner gets honba and sticks", "本場と供託は頭ハネ順の和了者へ"],
+ "役满": ["Yakuman", "役満"],
+ "累计役满": ["Kazoe yakuman", "数え役満"],
+ "三倍满": ["Sanbaiman", "三倍満"],
+ "倍满": ["Baiman", "倍満"],
+ "跳满": ["Haneman", "跳満"],
+ "满贯": ["Mangan", "満貫"],
+ "亲": ["Dealer", "親"],
+ "番": ["han", "翻"],
+ "符": ["fu", "符"],
+ "宝牌指示": ["Dora indicators", "ドラ表示牌"],
+ "里宝指示": ["Ura indicators", "裏ドラ表示牌"],
+ "成立": ["Accepted", "成立"],
+ "听牌": ["Tenpai", "テンパイ"],
+ "听": ["Tenpai", "聴"],
+ "未听": ["Noten", "ノーテン"],
+ "听牌料": ["Noten payment", "ノーテン罰符"],
+ "以终局计分为准": ["Final score takes precedence", "終局時の点数を優先"],
+ "带入下局": ["Carried over", "次局へ持ち越し"],
+ "终局额外计分": ["Final adjustment", "終局時の加点"],
+ "局前": ["Before", "局前"],
+ "结算": ["Results", "精算"],
+ "净变化": ["Net", "増減"],
+ "局后": ["After", "局後"],
+ "查看两条路线与得失": ["Compare both lines", "両方の進行を比較"],
+ "返回牌局": ["Back to game", "対局に戻る"],
+ "撤回一步": ["Undo", "一手戻す"],
+ "再次重打": ["Try again", "もう一度"],
+ "整场复盘": ["Review match", "半荘を検討"],
+ "再来一场": ["New match", "もう一戦"],
+ "确认": ["OK", "確認"],
+ "下一局": ["Next hand", "次局"],
+ "张": ["tiles", "枚"],
+ "按摸牌顺序": ["Draw order", "ツモ順"],
+ "背面为未记录": ["Face down = unknown", "裏向きは記録なし"],
+ "完整牌山": ["Full wall", "全山"],
+ "桌面内排为上层": ["Inner row is top", "内側が上段"],
+ "外排为下层": ["outer row is bottom", "外側が下段"],
+ "开门位置为示意": ["Break position is illustrative", "開門位置はイメージ"],
+ "岭上": ["Rinshan", "嶺上"],
+ "王牌其余": ["Rest of dead wall", "残りの王牌"],
+ "收暗手": ["Hide hands", "手牌を隠す"],
+ "开暗手": ["Hands", "手牌公開"],
+ "收牌山": ["Hide wall", "山を隠す"],
+ "开牌山": ["Wall", "山公開"],
+ "逐动作": ["Playback", "全手順"],
+ "从此重打": ["Replay here", "打ち直す"],
+ "正在计算副露后的切牌": ["Calculating discards", "鳴いた後の打牌を計算中"],
+ "鸣牌后打什么": ["Discard after calling", "鳴いた後の打牌"],
+ "假设鸣牌成立": ["If accepted", "鳴き成立時"],
+ "实战随后切": ["Actual discard", "実戦の打牌"],
+ "法重打": ["call", "で打ち直す"],
+ "本手未能还原副露后的合法切牌": ["No legal discard found after calling", "鳴いた後の打牌を再現できません"],
+ "单局重打": ["Replay hand", "局の打ち直し"],
+ "原始牌山": ["Original wall", "元の山"],
+ "未知牌已模拟": ["Unknown tiles simulated", "不明牌は推定"],
+ "旧谱仅保留已知顺序": ["Older records keep only known order", "旧牌譜では既知の順序のみ保持"],
+ "未知牌采用模拟": ["Unknown tiles simulated", "不明牌は推定"],
+ "重打失败": ["Replay failed", "打ち直しに失敗"],
+ "本地半庄": ["Local match", "ローカル対局"],
+ "请先返回复盘": ["Return to review first", "先に検討に戻ってください"],
+ "该手没有完整信息": ["Incomplete decision data", "この手の情報が不足しています"],
+ "回原手": ["Back to move", "元の手へ"],
+ "局首": ["Start", "局頭"],
+ "上一步": ["Prev", "前へ"],
+ "播放": ["Play", "再生"],
+ "逐动作定位": ["Seek action", "手順選択"],
+ "下一步": ["Next", "次へ"],
+ "未能还原本局动作": ["Could not replay hand", "局の再現に失敗"],
+ "配牌": ["Starting hand", "配牌"],
+ "摸牌": ["Draw", "ツモ"],
+ "翻宝牌指示": ["Reveal dora", "ドラ表示"],
+ "立直成立": ["Riichi accepted", "立直成立"],
+ "返回原手": ["Back to move", "元の手へ"],
+ "查看本手分析": ["Analyze move", "この手の解析"],
+ "该家未见枚数": ["Unseen from this seat", "この視点の未見枚数"],
+ "当前仅展示所选座位的视角": ["Viewing the selected seat", "選択した席の視点です"],
+ "切回自家可查看决策与重打": ["Return to your seat for decisions and replay", "自家に戻ると判断と打ち直しを確認できます"],
+ "本局决策": ["Decisions", "局内の選択"],
+ "或滚轮逐步查看": ["or scroll to step", "またはホイールで移動"],
+ "空格播放": ["Space to play", "スペースで再生"],
+ "正在生成三模型复盘": ["Analyzing all three policies", "3タイプで解析中"],
+ "份小局评估": ["hand reviews", "件の局解析"],
+ "可以先开下一场": ["You can start another match", "次の半荘を開始できます"],
+ "完成后自动入库": ["Saved when ready", "完了時に自動保存"],
+ "实跑示例": ["Sample", "実例"],
+ "自对局": ["Self-play", "自動対局"],
+ "半庄报告": ["Match report", "半荘レポート"],
+ "从头看": ["Start", "最初から"],
+ "看恶手": ["Blunders", "悪手を見る"],
+ "查看成长记录": ["Progress", "成績を見る"],
+ "评分说明与导出": ["Scoring & export", "評価方法と出力"],
+ "一致率按实打概率": ["Agreement averages played probability", "一致率は実打確率"],
+ "首选概率逐步平均": ["divided by top probability", "第一候補確率の比を平均"],
+ "并列首选都算命中": ["Ties count as top picks", "同率首位も一致扱い"],
+ "实打概率低于": ["Played probability below", "実打確率"],
+ "判恶手": ["counts as a blunder", "未満は悪手"],
+ "立直与立直切牌分步判": ["Riichi and its discard are scored separately", "リーチ判断と宣言牌は別評価"],
+ "受阻和缺数据的步骤不计": ["Preempted and missing moves excluded", "不成立・データ欠損は対象外"],
+ "上方按钮按任一模型判恶手合并": ["Blunders from any policy are combined", "いずれかのタイプの悪手をまとめて表示"],
+ "按手定位": ["One entry per move", "手ごとに表示"],
+ "为各模型估计": ["estimated by each policy", "は各モデルの推定値"],
+ "舍入可能与官方略有差异": ["Rounding may differ", "丸めにより差が生じます"],
+ "导出复盘": ["Export", "検討を出力"],
+ "对手备用动作": ["Bot fallbacks", "相手の代替打牌"],
+ "讨论": ["Discuss", "検討"],
+ "台判恶手": ["policies flagged", "タイプが悪手判定"],
+ "均损": ["Avg. loss", "平均損失"],
+ "不判定": ["Unscored", "評価なし"],
+ "已到第一手": ["First move", "最初の手です"],
+ "已到最后一手": ["Last move", "最後の手です"],
+ "没有符合条件的决策": ["No matching decisions", "該当する手なし"],
+ "查看全局动作": ["View all actions", "全手順を表示"],
+ "列表": ["List", "一覧"],
+ "回到对战": ["Play", "対局へ"],
+ "返回跳转前的位置": ["Return to previous position", "移動前に戻る"],
+ "打开列表": ["Open list", "一覧を開く"],
+ "上下文": ["Context", "前後"],
+ "对比损失": ["Compare loss", "損失比較"],
+ "实打损失": ["Actual loss", "実打損失"],
+ "是": ["Yes", "はい"],
+ "否": ["No", "いいえ"],
+ "候选": ["Move", "候補"],
+ "收起候选": ["Fewer", "閉じる"],
+ "展开全部": ["Show all", "すべて表示"],
+ "项": ["items", "件"],
+ "决策复盘": ["Decision review", "打牌検討"],
+ "整场报告": ["Summary", "半荘結果"],
+ "盲测": ["Quiz", "再挑戦"],
+ "响应受阻": ["Preempted", "応答不成立"],
+ "已评估": ["Scored", "評価済み"],
+ "按当时可用的操作重新作答": ["Choose again from the original legal actions", "その時点の選択肢から再回答"],
+ "查看原答案": ["Show answer", "元の答え"],
+ "不计评分": ["Unscored", "評価対象外"],
+ "自动": ["Auto", "自動"],
+ "实打": ["Played", "実打"],
+ "盲测重答": ["Try blind", "再挑戦"],
+ "重答": ["Retry", "再回答"],
+ "宣言判断": ["Riichi choice", "立直判断"],
+ "假设立直": ["If riichi", "立直する場合"],
+ "立直后的条件分布": ["Discards given riichi", "立直時の打牌分布"],
+ "立直概率合并宣言切牌": ["Riichi includes all declaration discards", "リーチ確率は宣言牌を合算"],
+ "点候选看损失": ["Select a move to see its loss", "候補を選ぶと損失を表示します"],
+ "点手牌或候选对比损失": ["Compare losses by selecting a tile or move", "手牌か候補を選んで損失を比較します"],
+ "被截断的响应不作判定": ["Interrupted responses are unscored", "中断された応答は対象外"],
+ "已加入讨论": ["Queued", "検討に追加済み"],
+ "加入讨论": ["Discuss", "検討に追加"],
+ "讨论包": ["Study pack", "検討資料"],
+ "存牌谱": ["Save log", "牌譜保存"],
+ "记录当时的判断": ["Note your reasoning", "判断理由"],
+ "或写下想复核的问题": ["or a question to revisit", "後で検討したいことを記入"],
+ "滚轮": ["Scroll", "ホイール"],
+ "翻步": ["Move", "手送り"],
+ "换局": ["Hand", "局移動"],
+ "看前后文": ["Context", "前後を見る"],
+ "下一题": ["Next", "次の問題"],
+ "一二三四": ["1234", "一二三四"],
+ "完整牌山与记录不一致": ["Wall mismatch", "山と牌譜が一致しません"],
+ "缺少后续事件": ["Missing events", "後続イベントなし"],
+ "无匹配动作": ["No matching action", "対応する操作なし"],
+ "非法回放": ["Illegal replay", "不正な手順"],
+ "回放未能推进": ["Replay stalled", "再生停止"],
+ "决策帧不匹配": ["Decision mismatch", "判断位置が一致しません"],
+ "回放前缀不符": ["Replay prefix mismatch", "再生手順が一致しません"],
+ "无此决策": ["Decision unavailable", "判断がありません"],
+ "局面未对齐": ["Position mismatch", "局面の不一致"],
+ "禁止从这里分支": ["Cannot branch here", "ここから再開できません"],
+ "无法形成该副露": ["Invalid call", "鳴けません"],
+ "该手已变化": ["Decision changed", "局面が変わりました"],
+ "已到重打起点": ["Replay start reached", "開始地点です"],
+ "请重新扫码连接电脑": ["Scan again to reconnect", "再度スキャンしてください"],
+ "请先在电脑上打开雀研": ["Open Queyan on the PC", "PCで雀研を起動してください"],
+ "手机连接": ["Phone link", "スマホ接続"],
+ "请先用桌面快捷方式打开雀研": ["Launch Queyan first", "先に雀研を起動してから"],
+ "再开启手机连接": ["then enable phone access", "スマホ接続を有効にしてください"],
+ "没有找到局域网地址": ["No LAN address", "LANアドレスなし"],
+ "请检查": ["Check", "確認"],
+ "选择与手机同一网络的电脑地址": ["Select the PC address on your phone's network", "スマホと同じネットワークのPCのアドレスを選択"],
+ "仅限可信家庭网络": ["Trusted home networks only", "信頼できる家庭内LAN専用"],
+ "未加密": ["Unencrypted", "暗号化なし"],
+ "扫码者可以操作当前对局和查看牌谱": ["Anyone with the link can play and view logs", "リンクから操作と牌譜閲覧が可能です"],
+ "请勿分享链接": ["Do not share", "共有しないでください"],
+ "连接失败": ["Connection failed", "接続失敗"],
+ "在手机浏览器打开下面的临时链接": ["Open this temporary link on your phone", "スマホでこのリンクを開いてください"],
+ "关闭此窗口即断开": ["Close to disconnect", "閉じると切断します"],
+ "请勿两端同时出牌": ["Use one device at a time", "同時操作はお控えください"],
+ "开启临时连接": ["Enable connection", "一時接続を開始"],
+ "标记格式错误": ["Invalid flag", "マーク形式エラー"],
+ "无效标识": ["Invalid identifier", "無効な識別子"],
+ "另一端的笔记": ["Note from other device", "別端末のメモ"],
+ "版本格式错误": ["Invalid version", "バージョン形式エラー"],
+ "无效的牌谱编号": ["Invalid record ID", "牌譜IDが無効"],
+ "该牌谱尚未开放复盘": ["Review not yet available", "まだ検討できません"],
+ "重打已结束或进度已变化": ["Replay ended or changed", "打ち直し終了または進行変更"],
+ "牌局已变化或半庄已结束": ["Match changed or ended", "対局変更または終了"],
+ "先完成当前半庄": ["Finish the current match", "現在の半荘を終了してください"],
+ "进度已变化": ["Progress changed", "進行が変わりました"],
+ "请刷新页面": ["Refresh the page", "再読み込みしてください"],
+ "牌局未能推进": ["Could not advance", "対局が進みません"],
+ "刷新可重新读取已保存进度": ["Refresh to resume", "再読み込みで再開"],
+ "启动失败": ["Startup failed", "起動失敗"],
+ "中的运行环境说明": ["runtime instructions", "の実行環境の説明"],
+ "牌谱格式不符": ["Invalid game file", "牌譜形式エラー"],
+ "牌谱校验失败": ["Record validation failed", "牌譜の検証に失敗"],
+ "牌谱缺少局或终局事件": ["Missing hand or end event", "局または終局情報が不足"],
+ "局间分数不连续": ["Inconsistent scores", "局間の点数不一致"],
+ "仍在对局或分析中": ["Playing or analyzing", "対局または解析中"],
+ "同编号但内容不同": ["ID collision", "同じIDで内容が異なります"],
+ "已保留本地记录": ["Local record kept", "端末の牌譜を保持"],
+ "内容不完整或与雀研格式不兼容": ["Incomplete or incompatible data", "データ不足または非対応"],
+ "未替换记录": ["No records replaced", "上書きしていません"],
+ "本场汇总": ["Match", "半荘"],
+ "按已完成半庄入库顺序统计，含导入记录，不含重打、示例或未完成对局。连对指一位或二位。走势从所选范围第一场起算，不足 10 场按实际场数。每次连庄单算一局，流局含途中流局。副露计吃、碰、大明杠，不含暗杠。立直须成立。多人荣和时放铳计一局，支出累加。入账和支出取和牌事件点差，含结算分配的本场与供托，不扣另记的立直棒。无分母显示横线。": ["Includes completed and imported matches in save order. Practice branches, examples and unfinished games are excluded. Top two counts first and second. The rolling average uses up to ten games within the selected range. Each dealer repeat counts separately. Draws include abortive draws. Call rate counts chi, pon and open kan, excluding closed kan. Only accepted riichi count. Multiple ron counts as one deal-in with all payments added together. Gains and costs include awarded honba and sticks, without deducting deposits separately. A dash means no observations.", "保存順に集計し、取込分を含みます。打ち直し、サンプル、未完の対局は対象外です。連対は1位または2位。移動平均は範囲内の直近最大10戦です。連荘は別の局として数え、流局には途中流局も含めます。副露率はチー・ポン・大明槓が対象で、暗槓は除外します。立直は成立時のみ。複数ロンは放銃1局として支払額を合算します。和了・放銃の収支は配分された本場と供託込みで、別払いの立直棒は差し引きません。該当なしは横線で示します。"],
+ "一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。": ["Agreement is the average of the probability of your move divided by the top probability. Ties count as top picks. A move below 1% is flagged as a blunder. Riichi and its discard are scored separately. Forced, preempted and missing decisions are excluded. The blunder list combines all three policies, once per move. Estimated pt values may differ after rounding.", "一致率は実打の確率を第一候補の確率で割った値の平均です。同率首位も一致とし、実打確率が1%未満なら悪手とします。リーチ判断と宣言牌は別々に評価します。強制手、不成立、データ欠損は対象外です。いずれかのタイプで悪手となった局面を重複なく表示します。推定ptは丸めにより公式の数値と差が出る場合があります。"],
+ "选择一张指标卡切换纵轴。卡片与右侧分类按顶部时间范围及所选模型统计，曲线可单独切换滚动场数。满两个等长区间才显示与前一期的差值。先看首选命中率和一致率是否上升，再看恶手率和每步损失有没有下降。短期顺位波动不会直接进入一致率。不同局面难度和自动操作会影响这些数字。": ["Choose a metric to chart. Cards and categories use the selected range and policy. Adjust the rolling window separately. Changes appear once two full periods are available. Look for higher top-pick and agreement rates, fewer blunders and lower loss per move. Placement does not enter agreement. Decision difficulty and automatic actions can affect these figures.", "指標を選ぶとグラフの縦軸が切り替わります。集計は指定した期間とタイプに基づき、移動平均の期間は別に選べます。同じ長さの2期間が揃うと前期差を表示します。第一候補一致率と一致率の上昇、悪手率と平均損失の低下に注目しましょう。順位は一致率に影響しませんが、局面の難しさや自動操作によって数値は変動します。"],
+ "一致率、命中率、恶手率和平均损失按可判步数加权。恶手损失按有可判结果的场数平均。实际立直可拆成两步，强制、受阻及缺模型数据的步骤跳过。和牌机会优先分类，鸣牌响应包括选择跳过。旧谱按报告入库时间排序，示例对局不计入。": ["Agreement, top-pick rate, blunder rate and mean loss are weighted by scored moves. Blunder loss is averaged over scored matches. Riichi may count as two decisions. Forced, preempted and missing moves are excluded. Win decisions take priority over calls. Call decisions include passes. Older records use report save time. Examples are excluded.", "一致率、第一候補一致率、悪手率、平均損失は評価対象の手数で加重し、悪手損失は評価対象の対局ごとに平均します。リーチは宣言と打牌の2手に分ける場合があります。強制手、不成立、データ欠損は対象外です。和了判断を優先し、鳴き判断にはパスを含めます。旧牌譜は保存順で、サンプルは対象外です。"],
+ "M 切换自动、手动、锁定排列。手动模式拖动暗手，摸牌留在右侧。左键出牌，右键摸切、跳过或撤销。立直后选宣言牌。F 标记此手，空格暂停。中盘悬停看点差。鸣牌时可点组合按钮，或直接点手中两张牌。右键撤销第一张，再右键跳过。录像节奏保留观察时间，快练和极速缩短停顿。自动摸切会放弃鸣牌与立直，和牌单独控制。": ["M cycles between automatic sorting, manual sorting and locked order. Drag to sort manually. The drawn tile stays on the right. Click to discard. Right-click to discard the drawn tile, pass or cancel. Choose a discard after declaring riichi. F flags a move. Space pauses. Hover over the center to compare scores. To call, choose a meld or select two tiles. Right-click once to cancel the first tile and again to pass. Fast and Turbo shorten pauses. Auto discard skips calls and riichi. Auto win remains independent.", "Mで自動理牌・手動理牌・固定を切り替えます。手動ではドラッグで並べ替え、ツモ牌は右端に残ります。左クリックで打牌、右クリックでツモ切り・パス・取消。リーチ後に宣言牌を選びます。Fでマーク、スペースで一時停止。中央にカーソルを合わせると点差を表示します。鳴きは候補または手牌2枚を選択。右クリックで選択を解除し、もう一度でパスします。高速設定では待ち時間が短くなります。自動ツモ切り中は鳴きとリーチを見送ります。自動和了は別設定です。"],
+ "选择两台电脑都能访问的私人目录。将双向合并已完成牌谱、暗手、标记与个人笔记。只在本次点击时执行，旧记录不会被删除。": ["Choose a private folder accessible to both devices. This one-time sync merges finished matches, concealed hands, flags and personal notes both ways. Older records are kept.", "両方の端末で開ける専用フォルダーを選択してください。終了した対局、手牌、マーク、メモを今回のみ双方向に統合します。既存の牌譜は削除されません。"],
+ "请选择 12 MB 内的 JPG、PNG 或 WebP": ["Choose a JPG, PNG or WebP up to 12 MB.", "12 MB以下のJPG・PNG・WebPを選択してください。"],
+ "与 Miai 对局": ["Play Miai", "Miaiと対局"],
+ "振听": ["Furiten", "フリテン"],
+ "鸣牌": ["Call", "鳴き"],
+ "待牌": ["Waits", "待ち"],
+ "东一": ["East 1", "東一"],
+ "南一": ["South 1", "南一"],
+ "西一": ["West 1", "西一"],
+ "返回首页": ["Home", "ホームに戻る"],
+ "按此吃法重打": ["Replay with this chi", "このチーで打ち直す"],
+ "按此碰法重打": ["Replay with this pon", "このポンで打ち直す"],
+ "按此杠法重打": ["Replay with this kan", "このカンで打ち直す"],
+ "按此切牌续打": ["Play this discard", "この打牌で再開"],
+ "实打　跳过": ["Played: Pass", "実打　パス"],
+ "实打损失 pt": ["Loss (pt)", "実打損失 (pt)"],
+ "手动操作": ["Manual", "手動"],
+ "哪些决策损失最多？": ["Where do you lose the most?", "損失の大きい判断"],
+ "下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。": ["A sits to your right, B across from you and C to your left. Four-player hanchan use RiichiEnv’s Tenhou rules with dealer repeats, West extension and bankruptcy. Games are saved locally.", "下家はA、対面はB、上家はCです。RiichiEnvの天鳳ルールによる四人半荘戦で、連荘・西入・トビがあります。牌譜は端末に保存されます。"],
+ "打完第一场，三台 Miai 的复盘结果会在这里形成记录。": ["Finish a match to see all three Miai reviews here.", "半荘が終わると、Miaiの3タイプの検討結果がここに表示されます。"],
+ "完成第一场后，顺位、点数与复盘入口会显示在这里。": ["Finish a match to see your placement, score and review here.", "半荘が終わると、順位・点数と検討へのリンクが表示されます。"],
+ "跨场复习，先看损失大的决策。标记、讨论和笔记来自当前浏览器。": ["Study costly decisions across matches. Flags, discussion items and notes come from this browser.", "複数の半荘から損失の大きい手を優先して復習します。マーク・検討リスト・メモはこのブラウザの記録です。"],
+ "暂无符合条件的决策。可在复盘时按 F 标记，或在右侧写下笔记。": ["No matching decisions. Press F to flag a move during review or add a note in the panel.", "該当する手がありません。検討中にFキーでマークするか、メモを入力してください。"],
+ "每步损失pt": ["Loss per move (pt)", "平均損失 (pt)"],
+ "恶手总损失pt": ["Total blunder loss (pt)", "悪手損失合計 (pt)"],
+ "手动每步损失pt": ["Manual loss per move (pt)", "手動平均損失 (pt)"],
+ "手切 / 摸切": ["Tedashi / tsumogiri", "手出し・ツモ切り"],
+ "已": ["Already", "既に"],
+ "一炮多响 · 分别结算，本场和供托归首位和牌者": ["Multiple ron. Each win is paid separately. Honba and riichi sticks go to the first winner in turn order.", "複数ロンは個別に精算し、本場と供託は放銃者からツモ順で最も近い和了者に配分します。"],
+ "每局": ["Per hand", "1局ごと"],
+ "回放": ["Replay", "再生"],
+ "牌谱": ["Game log", "牌譜"],
+ "无役": ["No yaku", "役なし"],
+ "打牌": ["Discard", "打牌"],
+ "本手手切 / 摸切提示": ["Tedashi / tsumogiri indicator", "手出し・ツモ切り表示"],
+ "手出": ["Tedashi", "手出し"],
+ "出牌": ["Discard", "打牌"],
+ "桌布保存失败，请检查浏览器存储空间": ["Could not save the cloth. Check browser storage space.", "マットを保存できません。ブラウザの空き容量をご確認ください。"]
+}
+ const yaku={
+ "門前清自摸和": "Menzen tsumo",
+ "立直": "Riichi",
+ "一発": "Ippatsu",
+ "槍槓": "Chankan",
+ "嶺上開花": "Rinshan kaihou",
+ "海底摸月": "Haitei",
+ "河底撈魚": "Houtei",
+ "平和": "Pinfu",
+ "断幺九": "Tanyao",
+ "断么九": "Tanyao",
+ "一盃口": "Iipeikou",
+ "自風牌": "Seat wind",
+ "場風牌": "Round wind",
+ "役牌 中": "Red dragon",
+ "役牌 白": "White dragon",
+ "役牌 發": "Green dragon",
+ "役牌 発": "Green dragon",
+ "ダブル立直": "Double riichi",
+ "七対子": "Chiitoitsu",
+ "混全帯幺九": "Chanta",
+ "一気通貫": "Ittsu",
+ "三色同順": "Sanshoku doujun",
+ "三色同刻": "Sanshoku doukou",
+ "三槓子": "Sankantsu",
+ "対々和": "Toitoi",
+ "三暗刻": "Sanankou",
+ "小三元": "Shousangen",
+ "混老頭": "Honroutou",
+ "二盃口": "Ryanpeikou",
+ "純全帯幺九": "Junchan",
+ "混一色": "Honitsu",
+ "清一色": "Chinitsu",
+ "人和": "Renhou",
+ "天和": "Tenhou",
+ "地和": "Chiihou",
+ "大三元": "Daisangen",
+ "四暗刻": "Suuankou",
+ "四暗刻単騎": "Suuankou tanki",
+ "字一色": "Tsuuiisou",
+ "緑一色": "Ryuuiisou",
+ "清老頭": "Chinroutou",
+ "九蓮宝燈": "Chuuren poutou",
+ "純正九蓮宝燈": "Junsei chuuren poutou",
+ "国士無双": "Kokushi musou",
+ "国士無双十三面待ち": "Kokushi 13-sided wait",
+ "国士無双十三面待": "Kokushi 13-sided wait",
+ "大四喜": "Daisuushii",
+ "小四喜": "Shousuushii",
+ "四槓子": "Suukantsu",
+ "ドラ": "Dora",
+ "裏ドラ": "Ura dora",
+ "赤ドラ": "Aka dora",
+ "流し満貫": "Nagashi mangan",
+ "抜きドラ": "Kita"
+}
+ const names={zh:'简体中文',en:'English',ja:'日本語'}
+ let lang=localStorage.getItem('queyan.language')
+ if(!Object.hasOwn(names,lang))lang=({zh:'zh',ja:'ja'})[navigator.language.slice(0,2)]||'en'
+ const zhYaku={'門前清自摸和':'门前清自摸和','ダブル立直':'两立直','一発':'一发','ドラ':'宝牌','赤ドラ':'赤宝牌','裏ドラ':'里宝牌','役牌 發':'役牌 发','役牌 発':'役牌 发','場風牌':'场风牌','自風牌':'自风牌','一気通貫':'一气通贯','七対子':'七对子','対々和':'对对和','混全帯幺九':'混全带幺九','純全帯幺九':'纯全带幺九','嶺上開花':'岭上开花','河底撈魚':'河底捞鱼','海底摸月':'海底摸月','槍槓':'抢杠','三槓子':'三杠子','四槓子':'四杠子','国士無双':'国士无双','九蓮宝燈':'九莲宝灯','純正九蓮宝燈':'纯正九莲宝灯','緑一色':'绿一色','四暗刻単騎':'四暗刻单骑','国士無双十三面待ち':'国士无双十三面','国士無双十三面待':'国士无双十三面','流し満貫':'流局满贯'}
+ const cn=/[\u3400-\u9fff\u3040-\u30ff]/
+ const rounds=/([东南西北])([一二三四])(局?)/g
+ const number=c=>'〇一二三四五六七八九'.indexOf(c)
+ const src=new WeakMap()
+ const ordered=Object.keys(terms).filter(k=>cn.test(k)).sort((a,b)=>b.length-a.length)
+ const phrases=new RegExp(ordered.map(k=>k.replace(/[.*+?^\x24{}()|[\]\\]/g,'\\$&')).join('|'),'gu')
+ const exact=k=>terms[k]?.[lang==='ja'?1:0]??k
+ function text(s){
+  if(lang==='zh'||!s||typeof s!=='string'||!cn.test(s))return s
+  if(Object.hasOwn(terms,s.trim()))return s.replace(s.trim(),()=>exact(s.trim()))
+  if(lang==='en'&&/^(赤五|[一二三四五六七八九])[万筒索]$/.test(s))return (s.startsWith('赤')?'0':number(s[0]))+'mps'['万筒索'.indexOf(s.at(-1))]
+  let t=s.replace('重开后将从东一局重新发牌。当前半庄的进度和标记会丢弃，已打完的小局也不计入历史或成长统计。',lang==='en'?'Restart at East 1. This match and its flags will be lost. No hands from it will be added to history or stats.':'東一局から配り直します。現在の半荘とマークは破棄され、終了した局も履歴や成績には残りません。')
+   .replace(/近\s*(\d+)\s*场中已有\s*(\d+)\s*场/g,(_,total,n)=>lang==='ja'?'直近'+total+'戦のうち'+n+'戦':n+' of '+total+' matches available')
+   .replace(/(\d+)\s*步低于\s*1%/g,(_,n)=>lang==='ja'?'1%未満 '+n+'手':n+' below 1%')
+   .replace(/(\d+)\s*步同首选/g,(_,n)=>lang==='ja'?n+'手が第一候補':n+' top picks')
+   .replace(/(\d+)\s*台判恶手/g,(_,n)=>lang==='ja'?n+'タイプが悪手と判定':'Flagged by '+n)
+   .replace(/第\s*(\d+)\s*次选择/g,(_,n)=>lang==='ja'?n+'回目の選択':'Decision '+n)
+   .replace(/(\d+)\s*步恶手/g,(_,n)=>lang==='ja'?'悪手'+n+'手':n+' blunders')
+   .replace(/(\d+)\s*巡/g,'$1 巡')
+   .replace(rounds,(_,w,n,end)=>lang==='ja'?('東南西北'['东南西北'.indexOf(w)]+n+end):['East','South','West','North']['东南西北'.indexOf(w)]+' '+number(n)+' ')
+  if(lang==='en')t=t.replace(/(最近|近)\s*1\s*场/g,'Last match').replace(/第?\s*([1-4])\s*位/g,(_,n)=>' '+['','1st','2nd','3rd','4th'][n]+' ')
+   .replace(/第?\s*(\d+)\s*巡/g,' Turn $1 ').replace(/余\s*(\d+)\s*枚/g,' $1 left ')
+   .replace(/第\s*(\d+)\s*场/g,'Match $1').replace(/第\s*(\d+)\s*手/g,'Move $1')
+   .replace(/(\d+)\s*手(?!切)/g,(_,n)=>n+(n==='1'?' move':' moves'))
+   .replace(/(\d+)\s*场(?!次)/g,(_,n)=>n+(n==='1'?' match':' matches'))
+   .replace(/(\d+)\s*台判恶手/g,(_,n)=>'Flagged by '+n)
+   .replace(/(\d+)\s*局/g,'$1 hands').replace(/(\d+)\s*本场/g,'$1 honba')
+   .replace(/(赤五|[一二三四五六七八九])([万筒索])/g,(_,a,b)=>(a==='赤五'?'0':number(a))+'mps'['万筒索'.indexOf(b)]+' ')
+   .replace(/(\d+)番/g,'$1 han ').replace(/(\d+)符/g,'$1 fu ')
+  if(lang==='ja'&&t.includes('東一局から配り直します'))return t.replace(/(\d+) 本场。/,'$1本場。')
+  // Match once against the Chinese source. Never tokenize the translated result.
+  t=t.replace(phrases,k=>lang==='ja'?exact(k):' '+exact(k)+' ')
+  if(lang==='en')t=t.replace(/[，、]/g,', ').replace(/。/g,'. ').replace(/？/g,'?').replace(/（/g,'(').replace(/）/g,')').replace(/：/g,': ').replace(/\s+([.,:?)])/g,'$1').replace(/\( +/g,'(').replace(/[ \t　]+/g,' ').trim()
+  if(lang==='en')t=t.replace('Total 1 items','1 item').replace('??','?').replace('pt / moves','pt / move').replace('Blunder loss / matches','Blunder loss / match').replace(/(\d+) honba/gi,'$1 honba').replace(/([1-4]) hands\b/g,(_,n)=>n==='1'?'1 hand':n+' hands').replace('1 sticks','1 stick')
+  if(lang==='ja')return t.replace(/，/g,'、').replace(/第\s*(\d+)\s*巡目/g,'$1巡目').replace(/(\d+)\s*(本場|戦|枚|手|翻|符|位|点)/g,'$1$2')
+  return (s.startsWith(' ')?' ':'')+t+(s.endsWith(' ')?' ':'')
+ }
+ function dial(s){
+  if(lang==='en'&&s.startsWith('本场 '))return s.replace('本场','Honba').replace('供托','Sticks')
+  return text(s)
+ }
+ function apply(n,k,orig,out){
+  let saved=src.get(n)
+  if(!saved){saved={};src.set(n,saved)}
+  const last=saved[k]
+  const value=last&&orig===last.out?last.value:orig
+  const next=out(value)
+  saved[k]={value,out:next}
+  if(next!==orig){if(k==='data')n.data=next;else n.setAttribute(k,next)}
+ }
+ function update(n){
+  if(n.nodeType===3){
+   const p=n.parentElement
+   if(!p||(!cn.test(n.data)&&!src.has(n))||p.closest('script,style,textarea,[translate=no],.langPick'))return
+   apply(n,'data',n.data,s=>p.hasAttribute('data-yaku')?(lang==='en'?yaku[s]||text(s):lang==='zh'?zhYaku[s]||s:s):text(s))
+   return
+  }
+  if(n.nodeType!==1||n.matches('script,style,[translate=no]'))return
+  if(n.matches('.langPick')){
+   if(!n.options.length)for(const k of Object.keys(names))n.add(new Option(names[k],k))
+   n.value=lang
+   return
+  }
+  for(const key of ['title','aria-label','placeholder','alt']){
+   const s=n.getAttribute(key)
+   if(s&&(cn.test(s)||src.has(n)))apply(n,key,s,text)
+  }
+  if(!n.matches('textarea'))for(const child of n.childNodes)update(child)
+ }
+ const watch=new MutationObserver(records=>{
+  for(const m of records){
+   if(m.type==='childList'){for(const n of m.addedNodes)if(n.isConnected)update(n)}
+   else if(m.target.isConnected)update(m.target)
+  }
+ })
+ function start(){
+  document.documentElement.lang=lang==='zh'?'zh-CN':lang
+  update(document.documentElement)
+  watch.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','aria-label','placeholder','alt']})
+ }
+ document.documentElement.lang=lang==='zh'?'zh-CN':lang
+ document.addEventListener('DOMContentLoaded',start)
+ document.addEventListener('change',e=>{
+  if(!e.target.matches('.langPick'))return
+  lang=e.target.value;localStorage.setItem('queyan.language',lang)
+  watch.disconnect();start()
+  if(typeof V!=='undefined'&&V&&typeof rebuildDial==='function'){rebuildDial();dirty=true;draw()}
+  window.dispatchEvent(new Event('resize'))
+ })
+ return {text,dial,get lang(){return lang}}
+})()
+</script></head>
 <body>
-<header><div class="brand"><span>雀</span>雀研</div><nav><button data-do="lobby">首页</button><button id="play" data-do="play">对战</button><button id="review" data-do="review">复盘</button><button data-do="past">成长记录</button></nav>
+<header><select class="langPick" aria-label="Language"></select><div class="brand"><span>雀</span>雀研</div><nav><button data-do="lobby">首页</button><button id="play" data-do="play">对战</button><button id="review" data-do="review">复盘</button><button data-do="past">成长记录</button></nav>
 <button id="restart" data-do="restart" hidden title="放弃当前半庄，从东一局重新开始">↻ 重开半庄</button>
 <div class="flex"></div><small id="identity">本地四麻　·　Miai 2612</small>
 <button data-do="camera" id="camera">俯视</button><button data-do="wardrobe">外观</button><button data-do="settings">设置</button><button data-do="expand" title="切换全屏">⛶</button></header>
@@ -1110,21 +2142,21 @@ function dialTexture(n,delta){
    curved(-317,357,634,138,21,'#080f12');
    let col=i===0?'#ffcd7c':delta?(tablePoints[i]>tablePoints[0]?'#ffc2a2':'#96ebdc'):'#ff9272';c.shadowBlur=13;c.shadowColor='#ff562eaa';
    c.font=delta&&i?'bold 117px Consolas,monospace':'600 101px Consolas,monospace';c.fillStyle=col;c.fillText(pointsText(i,delta),57,430);
-   c.shadowBlur=0;c.fillStyle=i===V.dealer?'#ffbf60':'#dfe7e0';c.font='bold 85px Microsoft YaHei';c.fillText(wind[(i+4-V.dealer)%4],-186,426);
+   c.shadowBlur=0;c.fillStyle=i===V.dealer?'#ffbf60':'#dfe7e0';c.font='bold 85px Microsoft YaHei';c.fillText(QL.text(wind[(i+4-V.dealer)%4]),-186,426);
    disc(-424,425,37,'#5b686b');disc(-424,425,30,'#071117');
    c.shadowBlur=25;c.shadowColor=i===V.dealer?'#ffae1b':'#76d4f3';disc(-424,425,23,i===V.active?'#75ffcf':V.reach[i]?'#ff5a4e':'#516569');c.shadowBlur=0;
    c.restore()
  }
- c.fillStyle='#f8e6c3';c.font='bold 121px Microsoft YaHei';c.fillText(V.round,0,-221);
+ c.fillStyle='#f8e6c3';c.font='bold 121px Microsoft YaHei';c.fillText(QL.dial(V.round),0,-221,620);
  if(delta){
-  c.fillStyle='#cdf6ee';c.font='bold 127px Microsoft YaHei';c.fillText('点差',0,-11);
-  c.fillStyle='#dae9e7';c.font='bold 77px Microsoft YaHei';c.fillText('× 100 点',0,184)
+  c.fillStyle='#cdf6ee';c.font='bold 127px Microsoft YaHei';c.fillText(QL.dial('点差'),0,-11,620);
+  c.fillStyle='#dae9e7';c.font='bold 77px Microsoft YaHei';c.fillText(QL.dial('× 100 点'),0,184,620);
  }else{
- c.fillStyle='#f6f3dc';c.font='bold 98px Microsoft YaHei';c.fillText('余 '+V.left+' 枚',0,-35);
- c.fillStyle='#d4dedc';c.font='bold 64px Microsoft YaHei';c.fillText('本场 '+V.honba+'   供托 '+V.sticks,0,114);
+ c.fillStyle='#f6f3dc';c.font='bold 98px Microsoft YaHei';c.fillText(QL.dial('余 '+V.left+' 枚'),0,-35,620);
+ c.fillStyle='#d4dedc';c.font='bold 64px Microsoft YaHei';c.fillText(QL.dial('本场 '+V.honba+'   供托 '+V.sticks),0,114,620);
  if(cutCue&&settings.cutLabelV2&&!delta){
- c.fillStyle=cutCue.ts?'#86e6ff':'#ffc578';c.font='bold 80px Microsoft YaHei';c.fillText(cutCue.text,0,239)
- }else{c.fillStyle='#efb879';c.font='bold 62px Microsoft YaHei';c.fillText('第 '+V.turn+' 巡',0,238)}}
+ c.fillStyle=cutCue.ts?'#86e6ff':'#ffc578';c.font='bold 80px Microsoft YaHei';c.fillText(QL.dial(cutCue.text),0,239,620);
+ }else{c.fillStyle='#efb879';c.font='bold 62px Microsoft YaHei';c.fillText(QL.dial('第 '+V.turn+' 巡'),0,238,620);}}
  const t=new T.CanvasTexture(d);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t
 }
 
@@ -1694,7 +2726,7 @@ function handInput(i){
 function canSelect(i){return !pop.open&&(playingReview?blind:live?.waiting&&!busy&&!paused)&&(!!keyFor(i)||manualCandidates(i).length>0)}
 function optTitle(k,a,full=false){
  const t=a?.type||k
- if(t==='dahai'||t==='reach_dahai')return (t==='reach_dahai'?'立直 ':'')+sprite(a.pai)+(a.tsumogiri?' 摸':' 手')
+ if(t==='dahai'||t==='reach_dahai')return (t==='reach_dahai'?'立直 ':'')+sprite(a.pai)+(a.tsumogiri?' 摸切':' 手切')
  if(t==='hora')return a.target===a.actor?'自摸':'荣和'
  if(t==='chi'||t==='pon'||t==='daiminkan')return (full?label(t)+' ':'')+a.consumed.map(sprite).join('')+(full?' ＋ '+sprite(a.pai):'')
  if(t==='ankan'||t==='kakan')return label(t)+' '+sprite(a.pai||a.consumed[0])
@@ -2372,7 +3404,7 @@ function practiceView(){
  <div class="line subsection">${prefButtons('kind',[['bad','全部恶手'],['recent','近 '+selectedRows().length+' 场'],['peak','分类重点'],['star','标记'],['todo','待讨论'],['notes','有笔记']],J.kind)}
  ${arr.length?btn('book:drill:'+pKey(arr[0]),'开始盲测 →','strong'):''}</div>
  ${J.kind==='peak'?'<div class="row subtype"><small>最近 '+selectedRows().length+' 场</small>'+btnBook('type:','全部',!J.category)+[...new Set(selectedRows().flatMap(g=>Object.keys(g.splits[J.model])))].map(k=>btnBook('type:'+k,k===J.category?'✓ '+k:k,k===J.category)).join('')+'</div>':''}
- ${pageList(arr,rs=>rs.length?'<div class="pane exercises">'+rs.map(r=>`<button data-do="book:item:${pKey(r)}"><span><small>#${r.g.no}　${stamp(r.g)}</small><b>${r.hand?r.hand+' · 第 '+r.turn+' 巡':'第 '+(r.i+1)+' 手'}</b></span><span>${r.category||''}</span><span>${escText(notes[r.g.id+'-'+r.i]||'')}</span><b class="bad">${r.loss!=null?r.loss.toFixed(2)+' pt':''}</b><span class="mint">复盘 →</span></button>`).join('')+'</div>':'<p class="quiet">暂无符合条件的决策。可在复盘时按 F 标记，或在右侧写下笔记。</p>')}`
+ ${pageList(arr,rs=>rs.length?'<div class="pane exercises">'+rs.map(r=>`<button data-do="book:item:${pKey(r)}"><span><small>#${r.g.no}　${stamp(r.g)}</small><b>${r.hand?r.hand+' · 第 '+r.turn+' 巡':'第 '+(r.i+1)+' 手'}</b></span><span>${r.category||''}</span><span translate="no">${escText(notes[r.g.id+'-'+r.i]||'')}</span><b class="bad">${r.loss!=null?r.loss.toFixed(2)+' pt':''}</b><span class="mint">复盘 →</span></button>`).join('')+'</div>':'<p class="quiet">暂无符合条件的决策。可在复盘时按 F 标记，或在右侧写下笔记。</p>')}`
 }
 function renderBook(scroll=0){
  const needReturn=(live||playingReview)&&!(J.page==='home'&&live&&!live.done&&!playingReview),match=live&&!live.done,inProgress=J.status.unfinished||[]
@@ -2381,7 +3413,7 @@ function renderBook(scroll=0){
  const banner=[status?'有 '+status+' 场正在生成报告，完成后刷新记录。':'',extra.length?'旧版有 '+extra.length+' 场尚未打完，请从对应版本续打。':'',J.missing.length?J.missing.length+' 份存档读取失败，未纳入统计。':''].filter(Boolean).join(' ')
  const landing=J.page==='home'||J.page==='career'
  const body=J.page==='home'?homePage():J.page==='career'?careerPage():!J.rows.length?'<div class="quiet"><h2>尚无完整半庄</h2><p>打完第一场，三台 Miai 的复盘结果会在这里形成记录。</p>'+btn('importFile','导入牌谱 / 恢复备份','strong')+btn('syncShelf','同步目录','border')+'<p id="transferInfo"></p></div>':J.page==='games'?gamesView():J.page==='practice'?practiceView():trendView()
- dialog(`<div class="journal ${landing?'lobby':''}" style="--accent:${modelInk[J.model]}"><div class="bookTop"><div class="bookWrap"><div class="brand"><img src="/favicon.ico" width="33" alt="">雀研</div><div class="tabs">${Object.entries(bookTabs).map(([k,n])=>btnBook('page:'+k,n,J.page===k)).join('')}</div><div class="flex"></div>${landing?'':btnBook('scope',J.manual?'✓ 仅手动':'仅手动',J.manual)}${btnBook('reload','刷新')}${needReturn?btn('close',playingReview?'返回复盘':match?'返回牌桌':'返回结算','border'):''}${J.page==='home'?'':match?(playingReview?btn('returnGame','继续对战','strong'):''):btn('new','新半庄 →','strong')}</div></div>
+ dialog(`<div class="journal ${landing?'lobby':''}" style="--accent:${modelInk[J.model]}"><div class="bookTop"><div class="bookWrap"><select class="langPick" aria-label="Language"></select><div class="brand"><img src="/favicon.ico" width="33" alt="">雀研</div><div class="tabs">${Object.entries(bookTabs).map(([k,n])=>btnBook('page:'+k,n,J.page===k)).join('')}</div><div class="flex"></div>${landing?'':btnBook('scope',J.manual?'✓ 仅手动':'仅手动',J.manual)}${btnBook('reload','刷新')}${needReturn?btn('close',playingReview?'返回复盘':match?'返回牌桌':'返回结算','border'):''}${J.page==='home'?'':match?(playingReview?btn('returnGame','继续对战','strong'):''):btn('new','新半庄 →','strong')}</div></div>
  <div class="bookWrap mainBook">${banner?'<p class="gold">'+banner+'</p>':''}${J.manual&&!landing?'<div class="sourceNote">仅统计有手动记录的判断。'+J.archive.filter(g=>g.guided).length+' / '+J.archive.length+' 场有手动记录，自动动作及来源未知的旧谱不计入。单场复盘仍展示全部步骤。'+btnBook('scope','恢复全部')+'</div>':''}${body}</div></div>`)
  pop.classList.add('book');pop.scrollTop=scroll
  if($('#plot'))chart(selectedRows())
@@ -2398,12 +3430,12 @@ window.addEventListener('resize',()=>{
  if(pop.open&&$('#plot'))chartTick=setTimeout(()=>chart(selectedRows()),80)
 })
 function bookCSV(){
- const tab=['场次,存档时间,编号,版本,起始座位,局数,顺位,终局点数,模型,可判步数,一致率,首选命中率,恶手率,恶手数,每步损失pt,恶手总损失pt,手动可判步数,手动一致率,手动首选命中率,手动恶手率,手动每步损失pt']
+ const tab=['场次,存档时间,编号,版本,起始座位,局数,顺位,终局点数,模型,可判步数,一致率,首选命中率,恶手率,恶手数,每步损失pt,恶手总损失pt,手动可判步数,手动一致率,手动首选命中率,手动恶手率,手动每步损失pt'.split(',').map(QL.text).join(',')]
  for(const g of J.archive)for(const b of 'ABC'){
   const s=g.stats[b],m=g.guided?.stats[b]
-  tab.push([g.no,stamp(g,true),g.id,g.source,'东南西北'[g.seat],g.hands,g.rank,g.points,b,s.n,s.agreement,s.n?s.hits/s.n:null,s.n?s.bad/s.n:null,s.bad,s.mean,s.n?s.badLoss:null,m?.n,m?.agreement,m?.n?m.hits/m.n:null,m?.n?m.bad/m.n:null,m?.mean].join(','))
+  tab.push([g.no,stamp(g,true),g.id,g.source,QL.text('东南西北'[g.seat]),g.hands,g.rank,g.points,b,s.n,s.agreement,s.n?s.hits/s.n:null,s.n?s.bad/s.n:null,s.bad,s.mean,s.n?s.badLoss:null,m?.n,m?.agreement,m?.n?m.hits/m.n:null,m?.n?m.bad/m.n:null,m?.mean].join(','))
  }
- const a=document.createElement('a');a.download='雀研-全部对局指标.csv';a.href=URL.createObjectURL(new Blob(['\ufeff'+tab.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+ const a=document.createElement('a');a.download=QL.text('雀研-全部对局指标')+'.csv';a.href=URL.createObjectURL(new Blob(['\ufeff'+tab.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 async function loadPractice(r,drill){
  if(!r)return
@@ -2785,7 +3817,7 @@ function filmWait(peek,i){
 async function chooseShelf(){
  if(transferring)return
  if(!window.showDirectoryPicker){transferMessage('此浏览器不支持目录同步。请用 Edge 打开同一网址，或使用备份与导入。');return}
- if(!confirm('选择两台电脑都能访问的私人目录。将双向合并已完成牌谱、暗手、标记与个人笔记。只在本次点击时执行，旧记录不会被删除。'))return
+ if(!confirm(QL.text('选择两台电脑都能访问的私人目录。将双向合并已完成牌谱、暗手、标记与个人笔记。只在本次点击时执行，旧记录不会被删除。')))return
  try{await syncShelf(await window.showDirectoryPicker({mode:'readwrite'}))}
  catch(e){if(e.name!=='AbortError')transferMessage('同步未完成 · '+e.message)}
 }
@@ -2880,7 +3912,7 @@ function finalView(s,mode){
    const ts=a.actor===a.target,head=ts?'自摸':'荣和'
    const rating=a.yakuman?'役满':a.han>=13?'累计役满':a.han>=11?'三倍满':a.han>=8?'倍满':a.han>=6?'跳满':a.han===5||a.han===4&&a.fu>=40||a.han===3&&a.fu>=70?'满贯':''
    html+=`<section class="outcome"><div class="line"><b class="gold">${seatText(a.actor)} ${a.actor===s.dealer?'（亲）':''}${head} ${a.pai?sprite(a.pai):''}${ts?'':'<span class="fromSeat">· '+seatText(a.target)+' 放铳</span>'}</b><b>${a.yakuman?rating:a.han?a.han+' 番 '+(a.fu?a.fu+' 符 ':'')+rating:''}</b></div>
-    ${cardsLine(a,true)}<div class="yaku">${(a.yaku||[]).map(y=>'<span>'+y+'</span>').join('')}</div>
+    ${cardsLine(a,true)}<div class="yaku">${(a.yaku||[]).map(y=>'<span data-yaku>'+escText(y)+'</span>').join('')}</div>
     <div class="indicators">宝牌指示 ${tileStrip(s.dora)}<span>里宝指示</span> ${a.ura_markers?.length?tileStrip(a.ura_markers):'—'}</div>
     ${payment(s,a)}</section>`
   }else{
@@ -3148,7 +4180,7 @@ function calcTotals(frames,visit,manual=false){
 }
 function scoreTable(){
  let rows=[['一致率',r=>asPct(r.agreement)],['首选命中',r=>asPct(r.hits/r.n)],['恶手率',r=>asPct(r.bad/r.n)],['恶手 / 可判',r=>r.bad+' / '+r.n],['每步损失 pt',r=>r.mean.toFixed(3)],['恶手总损失 pt',r=>r.badLoss.toFixed(2)]]
- return '<div class="modelgrid score"><div class="grid"><span>本场</span><b>Miai A</b><b>Miai B</b><b>Miai C</b></div>'+rows.map(([name,fn])=>'<div class="grid"><span>'+name+'</span>'+Object.values(totals).map(r=>'<span>'+(r.n?fn(r):'—')+'</span>').join('')+'</div>').join('')+'</div>'
+ return '<div class="modelgrid score"><div class="grid"><span>本场汇总</span><b>Miai A</b><b>Miai B</b><b>Miai C</b></div>'+rows.map(([name,fn])=>'<div class="grid"><span>'+name+'</span>'+Object.values(totals).map(r=>'<span>'+(r.n?fn(r):'—')+'</span>').join('')+'</div>').join('')+'</div>'
 }
 function overview(){
  if(reel?.running)showFilm(reel.n)

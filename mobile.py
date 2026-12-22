@@ -49,20 +49,25 @@ def bridge(ip,port=18668):
  threading.Thread(target=srv.serve_forever,daemon=True).start()
  return srv
 def main():
+ import ctypes
+ # Native windows follow the Windows display language, independent of browser profiles.
+ language=ctypes.windll.kernel32.GetUserDefaultUILanguage() & 1023
+ def tr(zh,en,ja):
+  return {4:zh,17:ja}.get(language,en)
  import tkinter as tk
  from tkinter import messagebox
- root=tk.Tk();root.title('雀研 · 手机连接');root.minsize(435,535)
+ root=tk.Tk();root.title(tr('雀研 · 手机连接','Queyan · Phone link','雀研 · スマホ接続'));root.minsize(435,535)
  root.configure(bg='#10252a');root.resizable(False,False)
  def label(s,size=11):
-  w=tk.Label(root,text=s,bg='#10252a',fg='#ecf7f4',font=('Microsoft YaHei',size));w.pack(pady=5);return w
- label('雀研  /  手机连接',16)
+  w=tk.Label(root,text=s,bg='#10252a',fg='#ecf7f4',wraplength=450,font=('Microsoft YaHei',size));w.pack(pady=5);return w
+ label(tr('雀研  /  手机连接','Queyan  /  Phone link','雀研  /  スマホ接続'),16)
  try:
   if json.loads(request('GET','/ping')[2]).get('app')!='queyan-public-1':raise ValueError()
  except Exception:
-  messagebox.showinfo('雀研','请先用桌面快捷方式打开雀研，再开启手机连接。');return
+  messagebox.showinfo(tr('雀研','Queyan','雀研'),tr('请先用桌面快捷方式打开雀研，再开启手机连接。','Start Queyan on this PC before connecting your phone.','先にPCで雀研を起動してください。'));return
  ips=list(dict.fromkeys(addr[4][0] for addr in socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET) if any(ipaddress.ip_address(addr[4][0]) in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))))
- if not ips:messagebox.showinfo('雀研','没有找到局域网地址，请检查 Wi-Fi。');return
- label('选择与手机同一网络的电脑地址')
+ if not ips:messagebox.showinfo(tr('雀研','Queyan','雀研'),tr('没有找到局域网地址，请检查 Wi-Fi。','No local address found. Check your Wi-Fi connection.','LANアドレスが見つかりません。Wi-Fiを確認してください。'));return
+ label(tr('选择与手机同一网络的电脑地址','Select the PC address on your phone’s network','スマホと同じネットワークのPCのアドレスを選択'))
  try:
   with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
    sock.connect(('192.0.2.1',9))
@@ -70,10 +75,10 @@ def main():
    if first in ips:ips.remove(first);ips.insert(0,first)
  except OSError:pass
  ip=tk.StringVar(value=ips[0]);tk.OptionMenu(root,ip,*ips).pack()
- label('仅限可信家庭网络 · HTTP 未加密\n扫码者可以操作当前对局和查看牌谱，请勿分享链接。',10)
+ label(tr('仅限可信家庭网络 · HTTP 未加密\n扫码者可以操作当前对局和查看牌谱，请勿分享链接。','Trusted home networks only. HTTP is unencrypted.\nAnyone with the link can play and read records. Keep it private.','信頼できる家庭内LAN専用・HTTPは暗号化されません。\nリンクから操作と牌譜閲覧が可能です。共有しないでください。'),10)
  def start():
   try:srv=bridge(ip.get())
-  except OSError as e:messagebox.showerror('连接失败',str(e));return
+  except OSError as e:messagebox.showerror(tr('连接失败','Connection failed','接続失敗'),str(e));return
   button.destroy()
   url='http://'+ip.get()+':18668/#'+srv.key
   try:
@@ -84,10 +89,10 @@ def main():
    for y,row in enumerate(m):
     for x,b in enumerate(row):
      if b:canvas.create_rectangle(x*scale,y*scale,(x+1)*scale,(y+1)*scale,fill='black',outline='')
-  except ImportError:label('在手机浏览器打开下面的临时链接')
+  except ImportError:label(tr('在手机浏览器打开下面的临时链接','Open this temporary link on your phone','スマホでこの一時リンクを開いてください'))
   value=tk.StringVar(value=url);tk.Entry(root,textvariable=value,state='readonly',width=57).pack(pady=5)
-  label('关闭此窗口即断开 · 请勿两端同时出牌',10)
+  label(tr('关闭此窗口即断开 · 请勿两端同时出牌','Close to disconnect. Use one device at a time.','閉じると切断します。同時操作はお控えください。'),10)
   root.protocol('WM_DELETE_WINDOW',root.destroy)
- button=tk.Button(root,text='开启临时连接',command=start,padx=24,pady=8);button.pack(pady=5)
+ button=tk.Button(root,text=tr('开启临时连接','Enable temporary access','一時接続を開始'),command=start,padx=24,pady=8);button.pack(pady=5)
  root.mainloop()
 if __name__=='__main__':main()
