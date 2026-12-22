@@ -40,14 +40,48 @@ def check(raw,scores):
             raise ValueError('invalid PxR result')
     return scores
 
+NATIVE=CONFIG.parent/'pxr-win-101'
+PYTHON=NATIVE/'env'/'Scripts'/'python.exe'
+_native_lock=threading.Lock()
+_child=None
+
+def native_run(data):
+    global _child
+    with _native_lock:
+        if _child is None or _child.poll() is not None:
+            with (NATIVE/'inference.log').open('ab') as log:
+                _child=subprocess.Popen([str(PYTHON),'-I','-B',str(APP/'pxr_worker.py'),str(NATIVE/'pxr_7M_v1.2.pt')],
+                    cwd=APP,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log,
+                    creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        deadline=threading.Timer(900,_child.kill)
+        deadline.daemon=True
+        deadline.start()
+        try:
+            _child.stdin.write(data)
+            _child.stdin.flush()
+            reply=_child.stdout.readline()
+            if not reply:raise RuntimeError('PxR stopped. See '+str(NATIVE/'inference.log'))
+            return json.loads(reply)
+        except Exception:
+            _child.kill()
+            _child=None
+            raise
+        finally:deadline.cancel()
+
 def run_batch(games):
     cmd=['wsl.exe','--exec','bash','-c','export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2; D="$HOME/.local/share/queyan-pxr"; exec "$D/env/bin/python" -B pxr_worker.py "$D/pxr_7M_v1.2.pt"']
     data=json.dumps([prepare(g) for g in games],separators=(',',':')).encode()+b'\n'
-    p=subprocess.run(cmd,cwd=APP,input=data,capture_output=True,timeout=900,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    if p.returncode:raise RuntimeError(p.stderr.decode('utf8','replace')[-1100:])
-    result=json.loads(p.stdout)
+    if CONFIG.is_file() and CONFIG.read_text('utf8').strip()=='native':
+        result=native_run(data)
+    else:
+        result=wsl_run(cmd,data)
     if len(result)!=len(games):raise ValueError('wrong match count')
     return [check(g,d) for g,d in zip(games,result)]
+
+def wsl_run(cmd,data):
+    p=subprocess.run(cmd,cwd=APP,input=data,capture_output=True,timeout=900,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    if p.returncode:raise RuntimeError(p.stderr.decode('utf8','replace')[-1100:])
+    return json.loads(p.stdout)
 
 def write(path,scores):
     path.parent.mkdir(parents=True,exist_ok=True)

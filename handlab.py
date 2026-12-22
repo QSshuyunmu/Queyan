@@ -188,9 +188,12 @@ def _call_rank(events,seat,b,options):
   return [dict(pai=x['mjai']['pai'],p=x['prob']) for x in out['top_k'] if x['mjai']['type']=='dahai' and key(x['mjai']) in options]
  finally:r.close()
 
-def follow_calls(raw,idx):
+def follow_calls(raw,idx,tracks='ABC',folder=None):
  e,_,_,seat,_=position(raw,idx)
- pending={};f=raw['frames'][idx]
+ pending={};branches={};f=raw['frames'][idx]
+ if 'P' in tracks:
+  from pxr_review import CONFIG,review,run_batch
+  cache=review(folder,raw) if folder and raw.get('id')!='sample' else {}
  for k in legal(e,seat):
   if not k.startswith(('chi:','pon:')):continue
   part=e.clone()
@@ -201,12 +204,26 @@ def follow_calls(raw,idx):
   if f['chosen']==k and not f.get('skip') and idx+1<len(raw['frames']):
    nextF=raw['frames'][idx+1]
    if nextF['view']['handNo']==f['view']['handNo'] and set(nextF['view']['options'])==options and nextF['at']==len(part.mjai_log):
+    if 'P' in tracks and cache.get('state')=='ready':
+     row=cache['rows'][idx+1]
+     pending[k]['P']=[dict(pai=o.split(':')[1],p=row[o]) for o in sorted(row,key=row.get,reverse=True) if o.startswith('dahai:')]
     for b,d in nextF.get('models',{}).items():
+     if b not in tracks:continue
      if options.issubset(d):
       total=sum(d[o][0] for o in options)
       pending[k][b]=[dict(pai=o.split(':')[1],p=d[o][0]/total) for o in sorted(options,key=lambda o:-d[o][0]) if o.startswith('dahai:')]
-  for b in 'ABC':
+  if 'P' in tracks and 'P' not in pending[k] and CONFIG.is_file():
+   view=dict(handNo=0,drawn=False,options={o:ev for o,(ev,_) in legal(part,seat).items()})
+   branches[k]=dict(seat=seat,events=part.mjai_log,frames=[dict(view=view,at=len(part.mjai_log))])
+  for b in tracks.replace('P',''):
    if b not in pending[k]:pending[k][b]=_call_pool.submit(_call_rank,part.mjai_log,seat,b,options)
+ if branches:
+  try:
+   for k,(row,) in zip(branches,run_batch(list(branches.values()))):
+    pending[k]['P']=[dict(pai=o.split(':')[1],p=row[o]) for o in sorted(row,key=row.get,reverse=True) if o.startswith('dahai:')]
+  except Exception:
+   import traceback
+   traceback.print_exc()
  return {k:{b:(v if isinstance(v,list) else v.result()) for b,v in row.items()} for k,row in pending.items()}
 
 def practice(raw,idx):

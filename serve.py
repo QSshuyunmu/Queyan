@@ -97,13 +97,15 @@ sparring={}
 from concurrent.futures import ThreadPoolExecutor
 analysis_lane=ThreadPoolExecutor(max_workers=1)
 continuations={}
-def call_result(i,idx):
+def call_result(i,idx,tracks='ABC'):
  from handlab import follow_calls
- token=(i,idx)
+ if not isinstance(tracks,str) or not tracks or len(tracks)>4 or any(x not in 'ABCP' for x in tracks):raise ValueError('Invalid reviewers')
+ tracks=''.join(b for b in 'ABCP' if b in tracks)
+ token=(i,idx,tracks)
  if token not in continuations:
   for old,task in list(continuations.items()):
    if task.cancel() or (task.done() and len(continuations)>256):continuations.pop(old)
-  continuations[token]=analysis_lane.submit(follow_calls,read_archive(i),idx)
+  continuations[token]=analysis_lane.submit(follow_calls,read_archive(i),idx,tracks,folder)
  job=continuations[token]
  if not job.done():return {'working':True}
  try:return job.result()
@@ -149,7 +151,7 @@ def api(path,q):
   return timeline(read_archive(q['id']),q['hand'])
  if path in ('inspect','continuation','train'):
   from handlab import enrich,follow_calls,practice
-  if path=='continuation':return call_result(q['id'],q['index'])
+  if path=='continuation':return call_result(q['id'],q['index'],q.get('tracks','ABC'))
   if path=='inspect' and (q['id'] in pending or (m and m.id==q['id'] and m.e.done() and not donefile(m).exists())):
    g=pending.get(q['id'],m)
    return dict(pending=len(g.jobs),total=len(g.results)*3)

@@ -1,10 +1,10 @@
 # 雀研 · Queyan
 
-[Optional fourth reviewer · PxR setup and backfill](PXR.md)
+[Four reviewers · Miai A/B/C + PxR](PXR.md) · Choose any combination or PxR alone in reviews and stats. Run `setup.cmd` on install or upgrade and choose Y for local PxR (non-commercial weights, no WSL required). Saved games can be backfilled.
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md)
 
-Play a full four-player riichi mahjong match against three Miai opponents on Windows. After the match, compare your choices with three policies, replay a decision and track your progress. Choose **English**, **日本語** or **简体中文** at the top left of the home screen or table. Queyan starts in your browser language and remembers your selection on this device. Notes and raw game records stay unchanged. The phone connection utility follows the Windows display language. The table below also lists the original Chinese shortcuts.
+Play a full four-player riichi mahjong match against three Miai opponents on Windows. After the match, compare your choices with up to four policies, replay a decision and track your progress. Choose **English**, **日本語** or **简体中文** at the top left of the home screen or table. Queyan starts in your browser language and remembers your selection on this device. Notes and raw game records stay unchanged. The phone connection utility follows the Windows display language. The table below also lists the original Chinese shortcuts.
 
 ![Queyan table at the start of a match](preview.png)
 
