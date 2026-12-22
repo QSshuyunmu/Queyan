@@ -172,7 +172,23 @@ dialog:has(.resultPanel){width:min(720px,96vw);max-height:94vh;padding:20px 24px
 .wallRead small,#postCalls small{font-size:12px}
 .wallRead .tile,.wallRead .closedTile,#postCalls .tile{width:18px;height:25px;margin:0 1px 1px 0}
 .wallRead .stackRead{gap:2px;margin:6px 0}
-.stackRead:not(.reserve) .tile:first-child{outline:2px solid var(--mint)}
+[data-wall]{display:inline-flex;vertical-align:middle}
+.wallRead .nextDraw,.wallRead .pointed{outline:2px solid var(--mint);border-radius:2px}
+.wallRead .pointed{transform:translateY(-3px);background:var(--mint)}
+.wallRead .stackRead{row-gap:5px}
+.wallRead .mine{--mark:#43edb4;color:var(--mark)}
+.wallRead .front{--mark:#ffb143;color:var(--mark)}
+.wallRead .under{--mark:#bca0ff;color:var(--mark)}
+.wallRead [data-wall],.wallRead [data-pick]{position:relative;display:inline-flex;border-radius:3px}
+.wallRead :is([data-wall],[data-pick]):is(.front,.under,.mine)::after{content:"";position:absolute;inset:0 1px 1px 0;background:var(--mark);opacity:.32;border-radius:2px;pointer-events:none}
+.wallRead [data-wall]{box-shadow:0 2px var(--mark,transparent)}
+.wallRead .nextDraw{outline-color:white}
+.wallRead .past{opacity:.55}
+.wallRead .pointed{opacity:1;outline-color:white}
+.wallRead .pickLine{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.wallRead .pickLine .stackRead{margin:3px 0}
+.wallRead .wallPairs{display:grid;grid-template-columns:max-content 1fr;align-items:center;column-gap:7px}
+.wallRead .wallPairs .stackRead{margin:2px 0}
 #postCalls summary,.postLine{display:grid;grid-template-columns:1.45fr repeat(3,1fr);gap:3px;align-items:center;padding:6px 0;cursor:pointer;font-size:13px}
 #postCalls summary:hover{background:#254144}
 #postCalls summary>span,.postLine>span,#postCalls details>small{display:flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -1102,6 +1118,12 @@ const QL=(()=>{
  "按摸牌顺序": ["Draw order", "ツモ順"],
  "背面为未记录": ["Face down = unknown", "裏向きは記録なし"],
  "完整牌山": ["Full wall", "全山"],
+ "本局实摸": ["Actual draws", "実際のツモ"],
+ "淡色已摸": ["Faded: drawn", "薄色はツモ済み"],
+ "白框山头": ["White: live wall head", "白枠は山の先頭"],
+ "补入王牌": ["Dead wall refill", "王牌補充"],
+ "绿色下一摸": ["Green: next draw", "緑は次のツモ"],
+ "橙色王牌": ["Amber: dead wall", "橙は王牌"],
  "桌面内排为上层": ["Inner row is top", "内側が上段"],
  "外排为下层": ["outer row is bottom", "外側が下段"],
  "开门位置为示意": ["Break position is illustrative", "開門位置はイメージ"],
@@ -1848,7 +1870,7 @@ function resin(){
       base=mix(base,vec3(1.,.89,.62),.28*(1.-smoothstep(.12,.60,line))*backPlane*core);
     }
     float distEdge=9.75-abs(modelPoint.x);
-    float sideContact=mix(max(0.,dataTile.z),dataTile.w,step(0.,modelPoint.x));
+    float sideContact=mix(max(0.,dataTile.z),dataTile.w>1.5?0.:dataTile.w,step(0.,modelPoint.x));
     base*=1.-.19*exp(-max(distEdge,0.)*2.7)*sideContact;
     if(dataTile.y < -1.5){base *= vec3(.41,.45,.49); if(dataTile.y < -2.2)base=mix(base,vec3(.02,.45,.36),.42);}else base=mix(base,vec3(.88,.498,.26),max(0.,-dataTile.y)*.62); if(dataTile.z<0.)base=mix(base,vec3(.035,.19,.18),.24);
     base=mix(base,vec3(.055,.93,.61),max(0.,dataTile.y)*(.6-.46*isBack));
@@ -1862,6 +1884,12 @@ function resin(){
       else if(red)ink.rgb=vec3(1.3,.135,.093);
       if(dataTile.y < -1.5)ink.rgb*=.64;
       if(dataTile.y < -1.5)base+=vec3(.036,.055,.066);
+    }
+    if(dataTile.w>1.5){
+      vec3 mark=(dataTile.w<2.5||dataTile.w>5.5)?vec3(.025,.95,.64):dataTile.w<3.5?vec3(1.,.49,.02):vec3(.56,.28,1.);
+      float edge=min(distEdge,13.-abs(modelPoint.y));
+      if(dataTile.w<4.5||dataTile.w>5.5)base=mix(base,mark,.39+.60*(1.-smoothstep(1.15,1.65,edge)));
+      if(dataTile.w>4.5)base=mix(base,vec3(1.6),1.-smoothstep(1.,1.45,edge));
     }
     diffuseColor.rgb=mix(base,ink.rgb*.72,pigment);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.41,isBack);`).replace('#include <normal_fragment_maps>',`
@@ -2207,7 +2235,7 @@ function updateMeshes(){
   tempObj.scale.set(size,size*raise,size);
   tempObj.position.set(p.x,p.y+bump+size*(raise-1)*Math.cos(p.pitch)*H/2,p.z);tempObj.rotation.set(p.pitch,p.yaw,0,'YXZ');tempObj.updateMatrix();
   batch.setMatrixAt(tiles,tempObj.matrix);
-  tileData.setXYZW(tiles++,names.indexOf(p.k),hi&&selected?.68:p.lit,p.a,p.b);
+  tileData.setXYZW(tiles++,names.indexOf(p.k),hi&&selected?.68:p.role==='wall'&&p.wallIndex===wallFocus?1.35:p.lit,p.a,p.wallHead?(p.wallMark?6:5):p.wallMark?wallCodes[p.wallMark]:p.b);
   if(p.y/size<15.6){
     castObj.rotation.y=p.yaw;castObj.position.set(p.x,.21,p.z);
     castObj.scale.set(W*size*1.47,1,(inspect>=0?D:Math.abs(p.pitch)<.95?18:H)*1.47*size);
@@ -2339,20 +2367,47 @@ function wallState(){
 // Fixed world coordinates. Reserve clearance for the near wall's upper tier
 // in the oblique camera, even with all three discard rows occupied.
 function wallRadius(seat){return [177,187,165,187][seat]}
+const wallCodes={mine:2,front:3,under:4}
+let wallFocus=-1
+function focusWall(index=-1){
+ if(index===wallFocus)return
+ document.querySelectorAll('.wallRead .pointed').forEach(el=>el.classList.remove('pointed'))
+ wallFocus=index;dirty=true
+ if(index>=0)document.querySelectorAll('.wallRead [data-wall="'+index+'"],.wallRead [data-pick="'+index+'"]').forEach(el=>el.classList.add('pointed'))
+}
+document.addEventListener('pointerover',e=>{
+ const t=e.target.closest?.('[data-wall],[data-pick]')
+ if(t)focusWall(+(t.dataset.wall??t.dataset.pick))
+})
+document.addEventListener('pointerout',e=>{
+ if(e.target.closest?.('[data-wall],[data-pick]'))focusWall()
+})
 function walls(){
+ focusWall()
  const reveal=openWall&&canReveal(),w=reveal?report.mountains[V.handNo]:null
  const {draw,rin}=wallState(),plan=wallPlan(wallCut(spar?currentRow().view:V),draw,rin)
+ const marks=reveal?wallGuide().marks:null
  const grid=new Set(plan.map(q=>q.seat*100+q.high*20+q.slot))
  for(const {i,seat,slot,high,dead,marker} of plan){
   const shown=V.dora[marker],tile=shown||w?.[i]
   const adj=d=>grid.has(seat*100+high*20+slot+d)?1:0
   // Keep the live tail in place when a kan changes its status.
+  if(reveal){
+   // Project each stack into two adjacent rows, retaining the orientation of each side.
+   const side=seat%2,scale=side ? .84 : seat===0 ? .77 : .82
+   const along=W*scale+.36,across=H*scale+.65
+   const x=(8-slot)*along+(i>=122?-2:0)
+   const z=[170.5,185,172,185][seat]+(high?-.5:.5)*across
+   const next=!dead&&i===52+draw
+   local(tile?ko(tile):'5z',x,z,tile?'flat':'down',seat*PI/2,0,
+    {role:'wall',seat,slot,high,dead,wallIndex:i,scale,y:8*scale,
+     wallMark:marks.get(i),wallHead:next,lit:dead?-.32:0})
+   continue
+  }
   const x=(8-slot)*P+(i>=122?-2:0)
-  const scale=reveal ? .59 : 1
-  const z=wallRadius(seat)+(reveal?(high?-7.82:7.82):0)
-  local(tile?ko(tile):'5z',x,z,tile?'flat':'down',seat*PI/2,0,
-    {role:'wall',seat,slot,high,dead,wallIndex:i,scale,y:reveal?8*scale:8+16.04*high,
-     a:reveal?0:adj(1),b:reveal?0:adj(-1),lit:reveal&&shown ? .65 : 0})
+  local(tile?ko(tile):'5z',x,wallRadius(seat),tile?'flat':'down',seat*PI/2,0,
+    {role:'wall',seat,slot,high,dead,wallIndex:i,scale:1,y:8+16.04*high,
+     a:adj(1),b:adj(-1)})
  }
 }
 function handAt(seat){
@@ -2478,7 +2533,7 @@ function bindTable(){
  function poll(){
   if(lastMove&&V&&!moving){
     const e=lastMove;lastMove=null;checkDial(e.clientX,e.clientY)
-    const i=diffVisible?-1:hitHand(e,true);riverFocus(pieces[i]);if(i!==hover){hover=i;dirty=true}
+    const i=diffVisible?-1:hitHand(e,true);riverFocus(pieces[i]);focusWall(openWall&&canReveal()?pieces[i]?.wallIndex:-1);if(i!==hover){hover=i;dirty=true}
     c.style.cursor=i>=0&&(pieces[i].drop||pieces[i].role==='hand'&&(canSelect(pieces[i].i)||playingReview&&!blind&&compareKey(pieces[i].i)))?'pointer':'default'
   }
   if(dirty&&V&&!moving)draw()
@@ -2489,7 +2544,7 @@ function bindTable(){
  c.onpointermove=e=>{if(rackDrag){dragTile(e);return}lastMove=e}
  c.onpointerup=e=>releaseTile(e)
  c.onlostpointercapture=c.onpointercancel=e=>releaseTile(e,true)
- c.onpointerleave=()=>{lastMove=null;riverFocus(null);relativePoints(false);hover=-1;dirty=true}
+ c.onpointerleave=()=>{lastMove=null;focusWall();riverFocus(null);relativePoints(false);hover=-1;dirty=true}
  c.oncontextmenu=e=>{e.preventDefault();if(rackDrag){releaseTile({pointerId:rackDrag.id},true);return}if(reel)return showFilm(reel.n-1);if(playingReview&&!blind){if(compared){compared='';paintTable(V);renderReport()}else if(riView){riView=false;renderReport()}else restoreStep();return}backAction()}
  c.onpointerdown=e=>{if(e.button!==0||moving||rackDrag||!e.isPrimary)return;let i=hitHand(e,true);if(pieces[i]?.drop){seekDrop(pieces[i].drop);return}if(pieces[i]?.role!=='hand')i=-1;if(i>=0&&playingReview&&!blind){
   const k=compareKey(pieces[i].i)
@@ -3498,9 +3553,7 @@ function switchSeat(i){
  reel.seat=i
  showFilm(reel.n)
 }
-function reviewRiver(v){
- if(!playingReview||blind||!report||!observed()||!canReveal()||settings.trace===false)return null
- const j=v.handNo,seat=((report.seat||0)+pov())%4
+function handEvents(j){
  if(!report.sections){
   Object.defineProperty(report,'sections',{value:[]})
   for(const a of report.events){
@@ -3508,7 +3561,33 @@ function reviewRiver(v){
    if(report.sections.length)report.sections.at(-1).push(a)
   }
  }
- const r=[[],[],[],[]],pending=new Set(),waiting={},events=report.sections[j]
+ return report.sections[j]
+}
+// Index actual MJAI draws. Calls change the actor, kan draws consume the tail.
+function drawTrace(events,seat){
+ let front=52,back=135,kan=false
+ const mine=[]
+ for(const ev of events||[]){
+  if(['ankan','kakan','daiminkan'].includes(ev.type))kan=true
+  if(ev.type!=='tsumo')continue
+  const i=kan?back--:front++
+  if(ev.actor===seat)mine.push(i)
+  kan=false
+ }
+ return mine
+}
+function wallGuide(){
+ const picks=drawTrace(handEvents(V.handNo),((report.seat||0)+pov())%4)
+ const marks=new Map(picks.map(i=>[i,'mine']))
+ V.dora.forEach((k,j)=>{
+  if(k&&j<5){marks.set(131-2*j,'front');marks.set(130-2*j,'under')}
+ })
+ return {picks,marks}
+}
+function reviewRiver(v){
+ if(!playingReview||blind||!report||!observed()||!canReveal()||settings.trace===false)return null
+ const j=v.handNo,seat=((report.seat||0)+pov())%4
+ const r=[[],[],[],[]],pending=new Set(),waiting={},events=handEvents(j)
  if(!events)return null
  for(let p=1;p<observed().at-1;p++){
   const a=events[p],s=(a.actor-seat+4)%4,t=a.type
@@ -3954,8 +4033,24 @@ function wallParts(){
 function wallReadout(){
  const {live,dead,ridge}=wallParts()
  const partial=[...live,...dead,...ridge].includes(null)
- return `<div class="wallRead"><div class="line"><b>余 ${live.length} 张 · 按摸牌顺序</b><small>${partial?'背面为未记录':'完整牌山'}</small></div><div class="stackRead">${tileStrip(live)}</div>
- <small>桌面内排为上层，外排为下层。开门位置为示意。</small><br><small>岭上　${tileStrip(ridge)}　王牌其余 ${dead.length} 张</small><div class="stackRead reserve">${tileStrip(dead)}</div></div>`
+ const {draw,rin}=wallState()
+ const {picks,marks}=wallGuide(),w=report.mountains[V.handNo]
+ const cell=(i,copy=false)=>{
+  const past=i>=132?i>135-rin:i<52+draw
+  const cls=[marks.get(i)||'',copy&&past?'past':'',!copy&&live.length&&i===52+draw?'nextDraw':''].join(' ')
+  return '<span class="'+cls+'" data-'+(copy?'pick':'wall')+'="'+i+'">'+tileStrip([w[i]])+'</span>'
+ }
+ const row=indices=>'<div class="stackRead">'+indices.map(i=>cell(i)).join('')+'</div>'
+ return `<div class="wallRead"><div class="line"><b>余 ${live.length} 张 · 按摸牌顺序</b><small>${partial?'背面为未记录':'完整牌山'}</small></div>
+ ${row(live.map((_,j)=>52+draw+j))}
+ <div class="line"><b class="mine">本局实摸 · ${picks.length}</b><small>淡色已摸 · 白框山头</small></div>
+ <div class="stackRead">${picks.map(i=>cell(i,true)).join('')}</div>
+ <div class="wallPairs"><b class="front">宝牌指示</b>${row([131,129,127,125,123])}
+ <b class="under">里宝指示</b>${row([130,128,126,124,122])}
+ <small>岭上</small>${row(ridge.map((_,j)=>135-rin-j))}
+ ${rin?'<small>补入王牌</small>'+row(Array.from({length:rin},(_,j)=>121-j)):''}</div>
+ <small>桌面内排为上层，外排为下层。开门位置为示意。</small></div>`
+
 }
 function studyActions(){
  if(blind)return ''
