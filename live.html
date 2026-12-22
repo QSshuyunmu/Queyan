@@ -23,6 +23,10 @@ dialog{width:min(520px,95vw);max-height:88vh;overflow:auto;color:inherit;backgro
 dialog .item{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}dialog .item:last-child{border:none}
 dialog .item b{font-size:17px}.endhero{font-size:31px;font-weight:bold;letter-spacing:2px;color:var(--gold);margin:10px 0 3px}
 textarea{width:100%;resize:vertical;min-height:80px;padding:10px;background:#0c1a1f;border:1px solid #405158;border-radius:6px;user-select:text}
+.modelgrid.pxr .grid{grid-template-columns:minmax(100px,1.75fr) repeat(4,minmax(0,1fr));font-size:clamp(11px,.85vw,14px)}
+.modelgrid.pxr .grid b:last-child{color:#d1b1ff}
+.modelgrid.pxr{overflow-x:auto}
+.modelgrid.pxr .grid{min-width:305px}
 .modelgrid{margin:13px 0 10px;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-variant-numeric:tabular-nums}
 .grid{display:grid;width:100%;grid-template-columns:1.52fr repeat(3,1fr);align-items:center;text-align:center;gap:0;padding:8px 2px;border-radius:0;border-width:0;border-bottom:1px solid var(--line);font-size:14px;min-height:41px}
 .grid span:first-child{justify-self:start;margin-left:7px}.grid>span{white-space:nowrap}.grid .tile{width:20px;height:27px}.grid b:nth-child(2){color:var(--gold)}.grid b:nth-child(3){color:#92baff}.grid b:nth-child(4){color:var(--mint)}
@@ -605,6 +609,9 @@ const QL=(()=>{
  "下家": ["Right", "下家"],
  "对家": ["Across", "対面"],
  "上家": ["Left", "上家"],
+ "仅策略概率，同牌手摸切合并": ["Policy only, identical discards merged", "打牌確率のみ・同一牌の手出しとツモ切りは合算"],
+ "本机计算中…": ["Computing locally…","ローカルで解析中…"],
+ "分析失败，请检查本地安装": ["Analysis failed. Check local setup.","解析失敗・設定を確認してください"],
  "摸切": ["Tsumogiri", "ツモ切り"],
  "手切": ["Tedashi", "手出し"],
  "超出牌数": ["Too many tiles", "枚数超過"],
@@ -4354,6 +4361,50 @@ function summary(f){
  }
  return {loss:n?loss/n:0,bad,n}
 }
+function pxrDist(f,i,cut=false){
+ const row=report.pxr?.rows?.[i]
+ if(!row||f.skip)return null
+ let sum=0,out={}
+ for(let [k,p] of Object.entries(row)){
+  const ri=k.startsWith('reach_')
+  if(cut&&!ri)continue
+  if(!cut&&ri)k='reach'
+  else if(k.endsWith(':1')&&f.chosen===k.slice(0,-1)+'0')k=f.chosen
+  const v=out[k]??={p:0}
+  v.p+=p;sum+=p
+ }
+ if(!sum)return null
+ for(const v of Object.values(out))v.p/=sum
+ const best=Object.keys(out).sort((a,b)=>out[b].p-out[a].p)[0]
+ return {out,best}
+}
+function pxrInfo(summary=false){
+ const state=report.pxr?.state
+ if(!state||state==='off')return ''
+ let text=state==='pending'?'本机计算中…':state==='error'?'分析失败，请检查本地安装':'仅策略概率，同牌手摸切合并'
+ if(summary&&state==='ready'){
+  let hit=0,n=0
+  report.frames.forEach((f,i)=>{
+   const d=pxrDist(f,i)
+   if(!d||Object.keys(d.out).length<2)return
+   n++;if(d.best===(f.chosen.startsWith('reach_')?'reach':f.chosen))hit++
+  })
+  if(n)text='首选命中 '+asPct(hit/n)+' ('+hit+'/'+n+') · '+text
+ }
+ return '<p class="tiny">PxR 7M v1.2 · '+text+'</p>'
+}
+async function watchPxr(data){
+ while(report===data&&data.pxr?.state==='pending'){
+  await new Promise(r=>setTimeout(r,3000))
+  if(report!==data)return
+  try{data.pxr=await api('inspect',{id:data.id,pxrOnly:true})}
+  catch{data.pxr={state:'error'}}
+ }
+ if(report!==data)return
+ const box=document.getElementById('pxrGrid'),overviewBox=document.getElementById('pxrSummary')
+ if(box&&currentRow()&&!blind)box.innerHTML=grid()
+ if(overviewBox)overviewBox.innerHTML=pxrInfo(true)
+}
 async function openReport(id,go=null){
  await syncStudy()
  clearTimeout(timeout);const ticket=++reportRequest;let data
@@ -4365,7 +4416,7 @@ async function openReport(id,go=null){
   }
   if(ticket!==reportRequest)return
  }while(data.pending)
- pop.close();openOthers=openWall=false;report=data;report.id=id;idx=0;showAll=false;filter='all'
+ pop.close();openOthers=openWall=false;report=data;report.id=id;watchPxr(data);idx=0;showAll=false;filter='all'
  summaryByRow=report.frames.map(summary);totals=calcTotals(report.frames);trail=[]
  for(let i=0;i<report.frames.length;i++)if(marked.delete(id+'-'+report.frames[i].seq))star.add(id+'-'+i)
  save('marks',[...marked])
@@ -4417,7 +4468,7 @@ function overview(){
   const n=report.frames.filter((f,i)=>f.view.handNo===j&&summaryByRow[i].bad).length
   return '<div class="sumEntry">'+btn('hand:'+j,s.round+' '+s.honba+' 本场 <small>'+(s.events.map(e=>e.type==='hora'?player[e.actor]+(e.actor===e.target?' 自摸':' 荣和'):'流局').join(' / '))+'</small><span class="flex"></span>'+(n?'<small class="bad">'+n+' 手</small>':'')+'<b>'+sign(s.scores[0]-s.before[0])+'</b>','item')+btn('handEnd:'+j,'结算','border')+'</div>'
  }).join('')
- dialog('<div class="line"><h2>半庄报告</h2><b class="gold">第 '+end.ranks[0]+' 位　'+fmt(end.scores[0])+' 点</b>'+btn('close','×')+'</div>'+scoreTable()+'<div class="line">'+btn('first:all','从头看','border')+(bad?btn('first:bad','看恶手 · '+bad+' 手','strong'):'')+(!live||live.done?btn('new','再来一场','border'):btn('play','继续对战','border'))+'</div><div class="line topgap">'+btn('past','查看成长记录 ↗','border')+btn('archive','全部牌谱','border')+'</div><details><summary>评分说明与导出</summary><p>一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。</p>'+btn('export','导出复盘','border')+'</details>'+ (report.errors?.length?'<p class="bad">对手备用动作 '+report.errors.length+' 次</p>':'')+'<hr>'+buttons)
+ dialog('<div class="line"><h2>半庄报告</h2><b class="gold">第 '+end.ranks[0]+' 位　'+fmt(end.scores[0])+' 点</b>'+btn('close','×')+'</div>'+scoreTable()+'<div id="pxrSummary">'+pxrInfo(true)+'</div>'+'<div class="line">'+btn('first:all','从头看','border')+(bad?btn('first:bad','看恶手 · '+bad+' 手','strong'):'')+(!live||live.done?btn('new','再来一场','border'):btn('play','继续对战','border'))+'</div><div class="line topgap">'+btn('past','查看成长记录 ↗','border')+btn('archive','全部牌谱','border')+'</div><details><summary>评分说明与导出</summary><p>一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。</p>'+btn('export','导出复盘','border')+'</details>'+ (report.errors?.length?'<p class="bad">对手备用动作 '+report.errors.length+' 次</p>':'')+'<hr>'+buttons)
 }
 const filterLabels={all:'全部',bad:'恶手',star:'标记',todo:'讨论'}
 function remember(){
@@ -4568,21 +4619,23 @@ function compareKey(i){
 }
 function grid(){
  const f=currentRow(),o=f.view.options,models=Array.from('ABC',b=>dist(f,b,riView))
+ const px=pxrDist(f,idx,riView),four=report.pxr?.state==='ready'
+ if(four)models.push(px)
  let rows=[...new Set(Object.keys(o).filter(k=>!riView||k.startsWith('reach_')).map(k=>!riView&&k.startsWith('reach_')?'reach':k))]
  const played=!riView&&f.chosen.startsWith('reach_')?'reach':f.chosen
  const weight=k=>models.reduce((v,d)=>v+(d?.out[k]?.p||0),0)
  rows.sort((a,b)=>weight(b)-weight(a))
- const kept=rows.filter((k,i)=>showAll||i<4||k===played||k==='reach'||k===compared||k===trial)
- const extra=compared&&compared!==played?'<div class="grid"><span>对比损失 pt</span>'+models.map(d=>'<span class="mint">'+(d?.out[compared]?(d.out[d.best].score-d.out[compared].score).toFixed(2):'—')+'</span>').join('')+'</div>':''
+ const kept=rows.filter((k,i)=>showAll||i<4||k===px?.best||k===played||k==='reach'||k===compared||k===trial)
+ const extra=compared&&compared!==played?'<div class="grid"><span>对比损失 pt</span>'+models.map(d=>'<span class="mint">'+(Number.isFinite(d?.out[compared]?.score)?(d.out[d.best].score-d.out[compared].score).toFixed(2):'—')+'</span>').join('')+'</div>':''
  const foot=extra+'<div class="grid"><span>实打损失 pt</span>'+models.map(d=>'<span class="'+(d?.loss>0?'bad':'')+'">'+(d?.loss!=null?d.loss.toFixed(2):'—')+'</span>').join('')+'</div><div class="grid"><span>恶手</span>'+models.map(d=>'<span class="'+(d?.bad?'bad':'')+'">'+(d?.loss!=null?d.bad?'是':'否':'—')+'</span>').join('')+'</div>'
- let h='<div class="modelgrid"><div class="grid"><span>候选</span><b>Miai A</b><b>Miai B</b><b>Miai C</b></div>'
+ let h='<div class="modelgrid'+(four?' pxr':'')+'"><div class="grid"><span>候选</span><b>Miai A</b><b>Miai B</b><b>Miai C</b>'+(four?'<b>PxR</b>':'')+'</div>'
  for(const k of kept){
   let percent=models.map(d=>{let p=d?.out[k]?.p
    return p===undefined?'<span>—</span>':'<span class="percent '+(d.best===k?'mint':'')+'" style="--p:'+p*78+'%">'+(p<.001?'&lt;0.1':(p*100).toFixed(1))+'%</span>'
   }).join('')
   h+='<button class="grid '+(k===played?'actual ':'')+(k===compared?'selected':'')+'" data-do="compare:'+k+'"><span>'+optTitle(k,o[k])+(k===played?' <small class="bad">实</small>':'')+'</span>'+percent+'</button>'
  }
- return h+foot+'</div>'+(rows.length>4?btn('all',showAll?'收起候选':'展开全部 '+rows.length+' 项','border'):'')
+ return h+foot+'</div>'+pxrInfo()+(rows.length>4?btn('all',showAll?'收起候选':'展开全部 '+rows.length+' 项','border'):'')
 }
 function renderReport(){
  const f=currentRow(),s=summaryByRow[idx],id=reportKey(idx),end=report.results.at(-1),hasRi=Object.keys(V.options).some(k=>k.startsWith('reach_'))
@@ -4597,7 +4650,7 @@ function renderReport(){
   if(hasRi)html+='<div class="row topgap">'+btn('stage:0','① 宣言判断',!riView?'on':'border')+btn('stage:1',(f.chosen.startsWith('reach_')?'② 立直切牌':'假设立直'),riView?'on':'border')+'</div>'
   if(containsCalls(f))html+='<section id="postCalls"></section>'
   html+=waitsPanel(f)
-  html+=grid()+'<p class="tiny topgap">'+(riView?'立直后的条件分布。':hasRi?'立直概率合并宣言切牌。':'')+(V.options.none?' 点候选看损失。':' 点手牌或候选对比损失。')+(f.skip?' 被截断的响应不作判定。':'')+'</p>'
+  html+='<div id="pxrGrid">'+grid()+'</div>'+'<p class="tiny topgap">'+(riView?'立直后的条件分布。':hasRi?'立直概率合并宣言切牌。':'')+(V.options.none?' 点候选看损失。':' 点手牌或候选对比损失。')+(f.skip?' 被截断的响应不作判定。':'')+'</p>'
  }
  html+='<hr><div class="line">'+btn('star',star.has(id)?'★ 已标记':'☆ 标记',star.has(id)?'on':'border')+btn('todo',todo.has(id)?'已加入讨论':'加入讨论',todo.has(id)?'on':'border')+btn('export','讨论包','border')+(report.id==='sample'?'':btn('singleExport','存牌谱','border'))+'</div><textarea id="note" class="topgap" placeholder="记录当时的判断，或写下想复核的问题…"></textarea>'
  html+='<p class="keys">滚轮 / ← → 翻步　↑ ↓ 换局　Shift + ← → 看前后文　Esc 返回　F 标记</p>'

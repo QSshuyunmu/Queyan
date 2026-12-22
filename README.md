@@ -1,5 +1,7 @@
 # 雀研 · Queyan
 
+[可选第四复盘模型 · PxR 本地安装与旧牌谱补算](PXR.md)
+
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md)
 
 在 Windows 本地练习日式四人麻将。和三位 Miai 对手打半庄，结束后逐手比较不同策略，把值得再想一次的局面留下来。

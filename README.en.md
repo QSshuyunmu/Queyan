@@ -1,5 +1,7 @@
 # 雀研 · Queyan
 
+[Optional fourth reviewer · PxR setup and backfill](PXR.md)
+
 [简体中文](README.md) · **English** · [日本語](README.ja.md)
 
 Play a full four-player riichi mahjong match against three Miai opponents on Windows. After the match, compare your choices with three policies, replay a decision and track your progress. Choose **English**, **日本語** or **简体中文** at the top left of the home screen or table. Queyan starts in your browser language and remembers your selection on this device. Notes and raw game records stay unchanged. The phone connection utility follows the Windows display language. The table below also lists the original Chinese shortcuts.

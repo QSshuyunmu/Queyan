@@ -51,6 +51,10 @@ def store():
   if not donefile(g).exists():
    events=[dict(g.log[0],names=g.names)]+g.log[1:]
    atomic(donefile(g),dict(id=g.id,seat=g.seat,decks=g.decks,frames=g.frames,results=g.results,events=events,errors=g.botErrors,at=int(time.time())))
+   try:
+    from pxr_review import CONFIG,review
+    if CONFIG.is_file():review(folder,json.loads(donefile(g).read_text('utf8')))
+   except Exception:traceback.print_exc()
   if pending.pop(g.id,None):(pending_dir/(g.id+'.json')).unlink(missing_ok=True)
 def past():
  return sorted([x.stem for x in folder.glob('*.json') if x!=savepath],key=lambda k:(folder/(k+'.json')).stat().st_mtime,reverse=True)
@@ -149,7 +153,15 @@ def api(path,q):
    g=pending.get(q['id'],m)
    return dict(pending=len(g.jobs),total=len(g.results)*3)
   raw=read_archive(q['id'])
-  if path=='inspect':return enrich(raw)
+  if path=='inspect':
+   from pxr_review import review
+   try:status=review(folder,raw) if q['id']!='sample' else dict(state='off')
+   except Exception:
+    traceback.print_exc()
+    status=dict(state='error')
+   if q.get('pxrOnly'):return status
+   raw['pxr']=status
+   return enrich(raw)
   g=practice(raw,q['index']);g.undoStack=[];g.branchLog=[]
   if len(sparring)>=3:sparring.pop(next(iter(sparring))).close()
   sparring[g.id]=g
