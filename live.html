@@ -13,7 +13,7 @@ main{display:flex;min-height:0;flex:1}#game{position:relative;flex:1;min-width:0
 .pressTip.cancelled{color:#ffbc86;border-color:#b17955}
 #notice{position:absolute;top:13%;left:50%;transform:translateX(-50%);pointer-events:none;padding:10px 18px;border-radius:8px;background:#08171cf0;font-size:15px;opacity:0;transition:opacity .1s}#notice.show{opacity:1}
 .tile{display:inline-flex;justify-content:center;align-items:center;width:26px;height:35px;border-radius:3px;background:linear-gradient(130deg,#fffffb,#eeead9);box-shadow:inset 0 -2px 0 #968c74,0 2px 0 #ba8027;margin:0 1px;vertical-align:middle}.tile img{width:91%;height:91%;object-fit:contain;pointer-events:none}
-footer button,.border,select{border-color:#ffffff24}button.on:not(nav button){background:#184a43;color:#9ef5da;border-color:#4d9684}footer b{font-size:15px}kbd{font:12px Consolas;color:#91a3aa;margin-left:2px}.who{font-size:13px}
+footer button,.border,select{border-color:#ffffff24}select option{background:#102027;color:#edf4f2}footer select{padding:6px 9px;background:#0e1d23;color:inherit;font-size:14px}.coachTag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:12px;background:#183a36;color:var(--mint);border:1px solid #488e7d}.coachBar{display:flex;align-items:center;gap:6px;margin-top:10px}.coachBar select{flex:1;min-width:0;padding:5px 8px;font-size:13px;background:#0d1c22}button.on:not(nav button){background:#184a43;color:#9ef5da;border-color:#4d9684}footer b{font-size:15px}kbd{font:12px Consolas;color:#91a3aa;margin-left:2px}.who{font-size:13px}
 #report{flex:none;width:clamp(368px,30vw,520px);background:#132228;border-left:1px solid var(--line);overflow:auto;scrollbar-color:#41616b transparent;padding:18px}
 h1,h2,h3,p{margin:0}h2{font-size:22px}h3{font-size:16px}p{color:#bbcdd2;font-size:14px;line-height:1.7}hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .line{justify-content:space-between}.line+.line,.row+.row{margin-top:10px}.row{flex-wrap:wrap}.topgap{margin-top:16px}
@@ -1398,7 +1398,26 @@ const QL=(()=>{
  "本手手切 / 摸切提示": ["Tedashi / tsumogiri indicator", "手出し・ツモ切り表示"],
  "手出": ["Tedashi", "手出し"],
  "出牌": ["Discard", "打牌"],
- "桌布保存失败，请检查浏览器存储空间": ["Could not save the cloth. Check browser storage space.", "マットを保存できません。ブラウザの空き容量をご確認ください。"]
+ "桌布保存失败，请检查浏览器存储空间": ["Could not save the cloth. Check browser storage space.", "マットを保存できません。ブラウザの空き容量をご確認ください。"],
+ "录像 (慢)": ["Slow (Replay)", "標準・低速"],
+ "中速": ["Medium", "中速"],
+ "局内学习": ["Live Coach", "局内学習"],
+ "不保存 · 不计生涯": ["Unsaved · No career stats", "保存なし・戦績対象外"],
+ "重开学习局": ["Restart study", "学習局をやり直す"],
+ "退出学习": ["Exit study", "学習を終了"],
+ "学习结束": ["Study match finished", "学習半荘終了"],
+ "对手阵容": ["Opponents", "対戦相手"],
+ "混合桌 (A · B · C)": ["Mixed (A · B · C)", "混合卓 (A・B・C)"],
+ "争一桌 (三家 A · 45/0/-15/-30)": ["Top-1 focus (3× A · 45/0/-15/-30)", "トップ取り卓 (A×3 · 45/0/-15/-30)"],
+ "平衡桌 (三家 B · 45/15/-15/-45)": ["Balanced (3× B · 45/15/-15/-45)", "バランス卓 (B×3 · 45/15/-15/-45)"],
+ "避四桌 (三家 C · 30/15/0/-45)": ["Avoid-4th (3× C · 30/15/0/-45)", "ラス回避卓 (C×3 · 30/15/0/-45)"],
+ "新开或重开半庄时生效。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。": ["Applies to new or restarted matches. End-of-game rules remain RiichiEnv Tenhou rules (bankruptcy & West extension).", "新規・やり直し半荘から反映されます。終局ルールはRiichiEnv天鳳ルール（トビ・西入あり）です。"],
+ "实时推荐 · 点候选高亮手牌": ["Live picks · click a row to highlight", "リアルタイム推奨・候補クリックで強調"],
+ "对手行动中，轮到自家后自动更新所有 AI 推荐。": ["Waiting for opponents. All AI picks refresh automatically on your turn.", "他家の打牌中です。自番になると全AI推奨が自動更新されます。"],
+ "正在计算实时推荐…": ["Computing live recommendations…", "リアルタイム推奨を計算中…"],
+ "PxR 计算中…": ["PxR computing…", "PxR 計算中…"],
+ "未安装 PxR（当前仅显示 Miai A / B / C）": ["PxR not installed (showing Miai A / B / C)", "PxR未導入（Miai A / B / Cのみ表示）"],
+ "每打实时显示全部 AI 推荐，不保存且不计入生涯统计": ["Real-time picks from all AIs on every turn. Never saved to career stats.", "毎打すべてのAI推奨をリアルタイム表示。戦績には保存されません。"]
 }
  const yaku={
  "門前清自摸和": "Menzen tsumo",
@@ -1553,7 +1572,7 @@ const QL=(()=>{
 })()
 </script></head>
 <body>
-<header><select class="langPick" aria-label="Language"></select><div class="brand"><span>雀</span>雀研</div><nav><button data-do="lobby">首页</button><button id="play" data-do="play">对战</button><button id="review" data-do="review">复盘</button><button data-do="past">成长记录</button></nav>
+<header><select class="langPick" aria-label="Language"></select><div class="brand"><span>雀</span>雀研</div><nav><button data-do="lobby">首页</button><button id="play" data-do="play">对战</button><button id="coachBtn" data-do="coach">局内学习</button><button id="review" data-do="review">复盘</button><button data-do="past">成长记录</button></nav>
 <button id="restart" data-do="restart" hidden title="放弃当前半庄，从东一局重新开始">↻ 重开半庄</button>
 <div class="flex"></div><small id="identity">本地四麻　·　Miai 2612</small>
 <button data-do="camera" id="camera">俯视</button><button data-do="wardrobe">外观</button><button data-do="settings">设置</button><button data-do="expand" title="切换全屏">⛶</button></header>
@@ -2354,10 +2373,10 @@ function showCut(a,remaining,canHaveDrawn,cutSlot){
  const s=a.actor,ts=a.tsumogiri
  if(settings.cutLabelV2){
   cutCue={s,ts,text:['','下家','对家','上家'][s]+' '+(ts?'摸切':'手切')}
-  cutClock=setTimeout(()=>{cutCue=null;dirty=true},[1160,810,650][settings.speed])
+  cutClock=setTimeout(()=>{cutCue=null;dirty=true},[1160,960,810,650][settings.speed])
  }
  if(!ts&&remaining.length){
-  const g={start:performance.now(),hold:[970,410,330][settings.speed],ms:[178,135,110][settings.speed],origins:remaining,cutSlot}
+  const g={start:performance.now(),hold:[970,620,410,330][settings.speed],ms:[178,155,135,110][settings.speed],origins:remaining,cutSlot}
   gaps.set(s,g)
   setTimeout(function close(){
    if(gaps.get(s)!==g)return
@@ -2471,7 +2490,8 @@ function handAt(seat){
  const scale=own?pref.hand/100:1,roll=0
  const spread=own?Math.min(176,scale*(14*P/2+4)):154
  const hasDraw=own?V.drawn:V.drawSeat===seat
- const handWid=(n-Number(hasDraw))*P*scale
+ const baseN=n-Number(n%3===2)
+ const handWid=baseN*P*scale
  let cursorX=spread
  for(const [mi,m] of melds.entries()){
    let at=m.type==='ankan'?-1:({1:m.type==='daiminkan'?3:2,2:1,3:0})[(m.target-seat+4)%4]
@@ -2488,13 +2508,13 @@ function handAt(seat){
    }
    cursorX-=span+4
  }
- const start=melds.length?Math.min(-handWid/2,cursorX-handWid-5-(own?(hasDraw?P*scale+6.6:0):P+17)): -handWid/2
+ const start=melds.length?Math.min(-handWid/2,cursorX-handWid-5-(own?P*scale+6.6:P+17)): -handWid/2
  const order=own?handSlots(V):null
  for(let j=0;j<n;j++){
    const i=own?order[j]:j
    const x=start+(j+.5)*P*scale+(hasDraw&&i===n-1?(own?6.6:17):0)
    if(own){
-    const act=keyFor(i),acted=playingReview&&!blind&&sameDiscard(i,currentRow()?.chosen),alt=playingReview&&!blind&&sameDiscard(i,compared)
+    const act=keyFor(i),acted=playingReview&&!blind&&sameDiscard(i,currentRow()?.chosen),alt=(playingReview&&!blind||coachMode)&&sameDiscard(i,compared)
     const muted=branch==='reach'&&!act
     local(ko(V.cards[i]),x,z,'stand',yaw,0,{scale,y:standHeight*scale,pitch:-lean,i,seat,role:'hand',lift:rackDrag?.moved&&rackDrag.i===i?9:acted?5:alt?3:0,lit:branch==='pair:'+i?1.2:branch.startsWith('pair:')&&!manualCandidates(i).length?-.5:acted?-1:alt?.93:muted?-.7:0,a:+(j>0),b:+(j<n-1)})
    }else if(openOthers&&canReveal()){
@@ -2712,7 +2732,7 @@ async function cadence(list,manual){
  const event=list.find(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type))
  if(!event)return 0
  const now=performance.now()
- const interval=event.type==='dahai'?(afterCall?[1050,405,232]:[1250,343,185]):[340,205,125]
+ const interval=event.type==='dahai'?(afterCall?[1050,620,405,232]:[1250,680,343,185]):[340,265,205,125]
  const wait=interval[settings.speed]-(now-lastBeat)
  if(!manual&&event.actor!==0&&lastBeat&&wait>2&&!document.hidden)await new Promise(r=>setTimeout(r,wait))
  lastBeat=performance.now();afterCall=event.type!=='dahai'
@@ -2723,7 +2743,7 @@ function announce(seat,what){
  node.className='s'+seat
  node.textContent=what
  node.getAnimations().forEach(x=>x.cancel())
- node.animate([{opacity:0,transform:'translate(-50%,-45%) scale(1.08)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.14},{opacity:1,transform:'translate(-50%,-50%)',offset:.77},{opacity:0,transform:'translate(-50%,-52%)'}],{duration:[1280,775,525][settings.speed]})
+ node.animate([{opacity:0,transform:'translate(-50%,-45%) scale(1.08)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.14},{opacity:1,transform:'translate(-50%,-50%)',offset:.77},{opacity:0,transform:'translate(-50%,-52%)'}],{duration:[1280,980,775,525][settings.speed]})
 }
 function clickSound(type){
  if(!settings.sound||!audioCtx)return
@@ -2756,16 +2776,16 @@ function transition(before,after,list,selected){
  const discard=list.find(e=>e.type==='dahai'),pick=list.find(e=>e.type==='tsumo'),reach=list.find(e=>e.type==='reach')
  const call=list.find(e=>['chi','pon','daiminkan','ankan','kakan'].includes(e.type))
  const speed=settings.speed
- const cutTime=[122,107,85][speed],takeTime=[115,89,62][speed],showTime=[277,230,171][speed]
- const startCut=reach?[81,54,23][speed]:0
+ const cutTime=[122,114,107,85][speed],takeTime=[115,102,89,62][speed],showTime=[277,252,230,171][speed]
+ const startCut=reach?[81,66,54,23][speed]:0
  const arrange=discard&&discard.actor===0&&!discard.tsumogiri
  if(before.handNo!==after.handNo)clearCut()
  else{
   if(discard||call)clearCut((discard||call).actor)
   if(pick)gaps.delete(pick.actor)
  }
- const closeAt=[422,131,78][speed],closeTime=[241,131,79][speed]
- const startTake=call?showTime*.95:discard?startCut+cutTime+[195,24,3][speed]:0
+ const closeAt=[422,230,131,78][speed],closeTime=[241,175,131,79][speed]
+ const startTake=call?showTime*.95:discard?startCut+cutTime+[195,75,24,3][speed]:0
  const duration=Math.max(arrange?startCut+closeAt+closeTime:0,pick?startTake+takeTime:0,call?showTime:0,discard?startCut+cutTime:0)
  const src=pieces,prevHover=hover
  if(discard?.actor===0&&selected>=0)selected=src.filter(p=>p.role==='hand').findIndex(p=>p.i===selected)
@@ -2875,9 +2895,22 @@ function transition(before,after,list,selected){
  })
 }
 
-let live=null,previous=[],playingReview=false,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
-const settings={quick:0,protectWin:true,noCall:false,win:false,sound:true,speed:1,cutLabelV2:false,...load('options',{}),auto:false}
+let live=null,previous=[],playingReview=false,coachMode=false,savedMatch=null,coachPxr={state:'off'},coachPxrTicket=0,coachPxrEnabled=false,coachRiView=false,coachShowAll=false,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
+const speedLabels=['录像 (慢)','中速','快练','极速']
+const botPresets=[['ABC','混合桌 (A · B · C)'],['AAA','争一桌 (三家 A · 45/0/-15/-30)'],['BBB','平衡桌 (三家 B · 45/15/-15/-45)'],['CCC','避四桌 (三家 C · 30/15/0/-45)']]
+const _rawOpt=load('options',{})
+if(_rawOpt.speedV!==2&&typeof _rawOpt.speed==='number'){_rawOpt.speed=_rawOpt.speed===0?0:_rawOpt.speed===1?2:3;_rawOpt.speedV=2}
+const settings={quick:0,protectWin:true,noCall:false,win:false,sound:true,speed:2,speedV:2,bots:'ABC',cutLabelV2:false,..._rawOpt,auto:false}
+settings.speed=clamp(Number(settings.speed??2),0,3)
+if(!botPresets.some(([k])=>k===settings.bots))settings.bots='ABC'
 const player=['自家','Miai A','Miai B','Miai C']
+function syncPlayers(names){
+ const src=Array.isArray(names)&&names.length===4?names:['自家','Miai A','Miai B','Miai C']
+ player.splice(0,4,...src)
+}
+function lineupText(){
+ return '下家 '+player[1].slice(-1)+' · 对家 '+player[2].slice(-1)+' · 上家 '+player[3].slice(-1)
+}
 const tools=$('#tools'),pop=$('#pop'),aside=$('#report'),actionBox=$('#actions')
 const btn=(cmd,label,cl='')=>'<button data-do="'+cmd+'" class="'+cl+'">'+label+'</button>'
 const label=k=>({dahai:'切',reach_dahai:'立直',pon:'碰',chi:'吃',ankan:'暗杠',kakan:'加杠',daiminkan:'明杠',hora:'和牌',ryukyoku:'九种九牌',none:'跳过',reach:'立直'})[k]||k
@@ -2973,21 +3006,123 @@ function renderActions(){queueMicrotask(refreshFinger);
 }
 function renderTools(){
  refreshLines()
- $('#restart').hidden=!live||live.done||!!spar||playingReview
+ $('#restart').hidden=!live||live.done||!!spar||playingReview||coachMode
  const toggles=[['noCall','鸣无','N'],['win','自动和牌','H'],['auto','自动摸切','T']]
- tools.innerHTML=(spar?btn('exitTrain','← 复盘','strong')+btn('undo','撤回','border')+btn('lines','原线对比',spar.lines?'on':'border')+'<b class="compact">'+(live.original?'原山重打':'模拟余山')+'</b>':'<b>四麻半庄</b>')+btn('rack',rackTitle(),rackMode()?'on':'')+btn('speed',['录像节奏','快练','极速'][settings.speed]+' ▾')+btn('pause',paused?'继续':'暂停')+(live?.prev&&!spar?btn('lastEnd','上局结算','compact'):'')+(spar?'':btn('mark',marked.has(markedId())?'已标记':'标记此手','compact'))+'<div class="flex"></div><span class="who muted">'+(live?.botErrors?'备用动作 '+live.botErrors+' 次':paused?'已暂停':live?.waiting&&!busy?'轮到你了':'')+'</span>'+'<div class="shortcuts">'+toggles.map(([k,n,h])=>btn('toggle:'+k,n+' <kbd>'+h+'</kbd>',settings[k]?'on':'')).join('')+'</div>'
+ const speedSel='<select id="speedSel" aria-label="节奏">'+speedLabels.map((t,i)=>'<option value="'+i+'"'+(settings.speed===i?' selected':'')+'>'+t+'</option>').join('')+'</select>'
+ const left=spar?btn('exitTrain','← 复盘','strong')+btn('undo','撤回','border')+btn('lines','原线对比',spar.lines?'on':'border')+'<b class="compact">'+(live.original?'原山重打':'模拟余山')+'</b>':coachMode?'<b class="mint">局内学习</b>'+btn('coachNew','重开','border'):'<b>四麻半庄</b>'
+ tools.innerHTML=left+btn('rack',rackTitle(),rackMode()?'on':'')+speedSel+btn('pause',paused?'继续':'暂停')+(live?.prev&&!spar?btn('lastEnd','上局结算','compact'):'')+(spar||coachMode?'':btn('mark',marked.has(markedId())?'已标记':'标记此手','compact'))+'<div class="flex"></div><span class="who muted">'+(live?.botErrors?'备用动作 '+live.botErrors+' 次':paused?'已暂停':live?.waiting&&!busy?'轮到你了':'')+'</span>'+'<div class="shortcuts">'+toggles.map(([k,n,h])=>btn('toggle:'+k,n+' <kbd>'+h+'</kbd>',settings[k]?'on':'')).join('')+'</div>'
+ const sp=$('#speedSel');if(sp)sp.onchange=e=>{settings.speed=clamp(+e.target.value,0,3);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);schedule();e.target.blur()}
  if(spar)tools.querySelector('[data-do="undo"]').disabled=!canUndo()&&!busy
 }
-function setMode(reviewing){cancelInput();queueMicrotask(refreshFinger);
+function setMode(reviewing,coaching=false){cancelInput();queueMicrotask(refreshFinger);
  stopFilm()
  clearCut()
- if(!reviewing)$('#identity').textContent='雀研　·　Miai 2612　下家 A · 对家 B · 上家 C';playingReview=reviewing;branch='';blind=false;compared='';clearTimeout(timeout)
- $('#play').classList.toggle('on',!reviewing);$('#review').classList.toggle('on',reviewing)
- aside.hidden=!reviewing;document.body.classList.toggle('reviewing',reviewing);resize()
+ playingReview=reviewing;coachMode=!reviewing&&coaching;branch='';blind=false;compared='';clearTimeout(timeout)
+ if(!reviewing){syncPlayers(live?.names);$('#identity').textContent=(coachMode?'局内学习　·　':'雀研　·　')+'Miai 2612　'+lineupText()}
+ $('#play').classList.toggle('on',!reviewing&&!coachMode);$('#coachBtn').classList.toggle('on',coachMode);$('#review').classList.toggle('on',reviewing)
+ aside.hidden=!(reviewing||coachMode);document.body.classList.toggle('reviewing',reviewing||coachMode);resize()
+}
+function coachModels(){return inMask(coachPxrEnabled?'ABCP':'ABC')}
+async function pollCoachPxr(cid,seq){
+ const ticket=++coachPxrTicket
+ if(!coachPxrEnabled){coachPxr={state:'off'};renderCoachPanel();return}
+ coachPxr={state:'pending'}
+ renderCoachPanel()
+ while(ticket===coachPxrTicket&&coachMode&&live&&live.id===cid&&live.seq===seq&&live.waiting&&!live.summary){
+  try{
+   const res=await api('coach_pxr',{id:cid,seq})
+   if(ticket!==coachPxrTicket||!coachMode||!live||live.id!==cid||live.seq!==seq)return
+   if(res.state==='pending'){await new Promise(r=>setTimeout(r,180));continue}
+   coachPxr=res
+   renderCoachPanel()
+   return
+  }catch{
+   if(ticket!==coachPxrTicket)return
+   coachPxr={state:'error'};renderCoachPanel();return
+  }
+ }
+}
+function coachGrid(){
+ const o=V.options,keys=coachModels()
+ const cf={view:V,chosen:'',skip:false,models:live.coach||{},pxrRow:coachPxr.state==='ready'?coachPxr.row:null}
+ const models=Array.from(keys,b=>dist(cf,b,coachRiView))
+ let rows=[...new Set(Object.keys(o).filter(k=>!coachRiView||k.startsWith('reach_')).map(k=>!coachRiView&&k.startsWith('reach_')?'reach':k))]
+ const weight=k=>models.reduce((v,d)=>v+(d?.out[k]?.p||0),0)
+ rows.sort((a,b)=>weight(b)-weight(a))
+ const kept=rows.filter((k,i)=>coachShowAll||i<5||models.some(d=>k===d?.best)||k==='reach'||k===compared)
+ let h=modelHeader(keys,'候选')
+ for(const k of kept){
+  const percent=models.map((d,mi)=>{
+   const b=keys[mi],p=d?.out[k]?.p
+   if(p===undefined)return '<span>'+(b==='P'&&coachPxr.state==='pending'?'…':'—')+'</span>'
+   return '<span class="percent '+(d.best===k?'mint':'')+'" style="--p:'+p*78+'%">'+(p<.001?'&lt;0.1':(p*100).toFixed(1))+'%</span>'
+  }).join('')
+  h+='<button class="grid '+(k===compared?'selected':'')+'" data-do="coachPick:'+k+'"><span>'+optTitle(k,o[k])+'</span>'+percent+'</button>'
+ }
+ if(compared&&keys!=='P'){
+  h+='<div class="grid"><span>对比损失 pt</span>'+models.map(d=>'<span class="mint">'+(Number.isFinite(d?.out[compared]?.score)?(d.out[d.best].score-d.out[compared].score).toFixed(2):'—')+'</span>').join('')+'</div>'
+ }
+ h+='</div>'
+ if(keys.includes('P')){
+  const st=coachPxr.state
+  h+='<p class="tiny">PxR 7M v1.2 · '+(st==='pending'?'PxR 计算中…':st==='error'?'分析失败，请检查本地安装':'仅策略概率，同牌手摸切合并')+'</p>'
+ }else if(!coachPxrEnabled){
+  h+='<p class="tiny">未安装 PxR（当前仅显示 Miai A / B / C）</p>'
+ }
+ if(rows.length>5)h+=btn('coachAll',coachShowAll?'收起候选':'展开全部 '+rows.length+' 项','border')
+ return h
+}
+function renderCoachPanel(){
+ if(!coachMode||playingReview)return
+ const v=live?.view||V
+ const presetSel='<select id="coachBots" aria-label="对手阵容">'+botPresets.map(([k,n])=>'<option value="'+k+'"'+((live?.bots||settings.bots)===k?' selected':'')+'>'+n+'</option>').join('')+'</select>'
+ let html='<div class="line"><h2>局内学习</h2><span class="coachTag">不保存 · 不计生涯</span></div>'
+ html+='<div class="coachBar">'+presetSel+btn('coachNew','重开学习局','border')+'</div>'
+ html+=reviewPicks(false,true)
+ if(v)html+='<div class="line topgap"><b>'+v.round+'　'+v.honba+' 本场 · 第 '+v.turn+' 巡</b><span class="'+(live?.waiting?'mint':'muted')+'">'+(live?.summary?'本局结算':live?.waiting?'轮到你了':'等待中')+'</span></div>'
+ if(live?.waiting&&!live.summary&&v&&live.coach){
+  const hasRi=Object.keys(v.options||{}).some(k=>k.startsWith('reach_'))
+  if(hasRi)html+='<div class="row topgap">'+btn('coachStage:0','① 宣言判断',!coachRiView?'on':'border')+btn('coachStage:1','② 立直切牌',coachRiView?'on':'border')+'</div>'
+  html+='<div id="coachGrid">'+coachGrid()+'</div>'
+  html+='<p class="tiny topgap">实时推荐 · 点候选高亮手牌</p>'
+ }else if(live?.waiting&&!live.summary){
+  html+='<p class="topgap muted">正在计算实时推荐…</p>'
+ }else{
+  html+='<p class="topgap muted">对手行动中，轮到自家后自动更新所有 AI 推荐。</p>'
+ }
+ const scroll=aside.scrollTop
+ aside.innerHTML=html
+ aside.scrollTop=scroll
+ const cb=$('#coachBots');if(cb)cb.onchange=e=>{settings.bots=e.target.value;save('options',settings);enterCoach(true)}
+}
+async function enterCoach(forceNew=false){
+ if(spar)return notify('请先结束重打')
+ if(busy)return notify('当前动作完成后可切换')
+ clearTimeout(timeout);busy=true;ahead=null
+ try{
+  if(!coachMode&&live)savedMatch=live
+  let res=await api(forceNew?'coach_new':'coach_state',forceNew?{bots:settings.bots}:{})
+  if(!res.game)res=await api('coach_new',{bots:settings.bots})
+  coachPxrEnabled=!!res.pxr
+  live=res.game
+  syncPlayers(live.names)
+  settings.auto=false;paused=false;compared='';coachRiView=false;coachShowAll=false;coachPxr={state:coachPxrEnabled?'pending':'off'};++coachPxrTicket
+  pop.close();history.replaceState(null,'',location.pathname)
+  busy=false;setMode(false,true);drawLive()
+ }catch(e){failure(e)}
 }
 function drawLive(){
  if(playingReview)return
- if(live){paintTable(live.view);renderTools();renderActions()}
+ if(live){
+  syncPlayers(live.names)
+  if(!playingReview)$('#identity').textContent=(coachMode?'局内学习　·　':'雀研　·　')+'Miai 2612　'+lineupText()
+  paintTable(live.view);renderTools();renderActions()
+  if(coachMode){
+   coachRiView=false;coachShowAll=false;compared=''
+   if(live.waiting&&!live.summary)pollCoachPxr(live.id,live.seq)
+   else{++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
+  }
+ }
  if(live?.summary){settled();return}
  schedule()
 }
@@ -3007,7 +3142,7 @@ function schedule(){
  if(k===undefined)return
  timeout=setTimeout(()=>{
   if(live===turn&&live.seq===seq&&autoKey()===k)step(k,true)
- },turn.waiting?[180,65,8][settings.speed]:0)
+ },turn.waiting?[180,110,65,8][settings.speed]:0)
 }
 const flowStats={stall:[],draws:[],click:[]}
 function timing(kind,t){const v=flowStats[kind];v.push(Math.round(t));if(v.length>120)v.shift()}
@@ -3043,12 +3178,12 @@ async function showEndCue(s){
   cue.append(ring)
  }
  try{
-  await new Promise(resolve=>setTimeout(resolve,[230,160,110][settings.speed]))
+  await new Promise(resolve=>setTimeout(resolve,[230,195,160,110][settings.speed]))
   $('#call').getAnimations().forEach(a=>a.cancel())
   $('#game').append(cue)
   sound(ron?590:785)
   await new Promise(resolve=>{
-   const t=setTimeout(resolve,([1800,1450,1150][settings.speed])+(wins.length>1?450:0))
+   const t=setTimeout(resolve,([1800,1620,1450,1150][settings.speed])+(wins.length>1?450:0))
    cue.querySelector('button').onclick=()=>{clearTimeout(t);resolve()}
   })
  }finally{cue.remove();showingEnd=false}
@@ -3061,14 +3196,15 @@ async function step(k,automatic=false){
   clickSlot=-1
   const item=ahead
   ahead=null
+  const stepApi=spar?'trainstep':coachMode?'coach_step':'step'
   if(item&&item.id===live.id&&item.seq===live.seq&&k==null){
    const r=await item.value
    if(r.error)throw r.error
    live=r
-  }else live=await api(spar?'trainstep':'step',{id:live.id,seq:live.seq,key:k,inputSource:k===null?null:automatic?'auto':'manual'})
+  }else live=await api(stepApi,{id:live.id,seq:live.seq,key:k,inputSource:k===null?null:automatic?'auto':'manual'})
   if(!spar&&!live.waiting&&!live.summary&&!paused&&!pop.open){
    const {id,seq}=live
-   ahead={id,seq,value:api(spar?'trainstep':'step',{id,seq,key:null}).catch(error=>({error}))}
+   ahead={id,seq,value:api(stepApi,{id,seq,key:null}).catch(error=>({error}))}
   }
   if(!live.summary){
    const unspent=await cadence(live.motion||[],fromHuman)
@@ -3088,7 +3224,14 @@ async function step(k,automatic=false){
   if(spar?.rewind){spar.rewind=false;await undoChoice();return}
   if(live.blocked&&!live.summary&&live.blocked.choice!=='none')notify(claimInfo(live.blocked))
   if(live.summary)drawLive()
-  else{renderTools();renderActions();schedule();dirty=true}
+  else{
+   renderTools();renderActions();schedule();dirty=true
+   if(coachMode){
+    compared='';coachRiView=false;coachShowAll=false
+    if(live.waiting)pollCoachPxr(live.id,live.seq)
+    else{++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
+   }
+  }
  }catch(e){failure(e)}
 }
 function choose(k){
@@ -3105,11 +3248,12 @@ function backAction(){
 }
 function settled(){
  settings.auto=false;renderTools();clearCut();clearTimeout(timeout)
- finalView(live.summary,spar?'practice':live.done?'end':'live')
+ if(coachMode)renderCoachPanel()
+ finalView(live.summary,spar?'practice':coachMode?(live.done?'coachEnd':'coachLive'):live.done?'end':'live')
 }
 const reason={kyushu_kyuhai:"九种九牌",sanchaho:"三家和流局",suukansanra:"四杠散了",sufuurenta:"四风连打",suucha_riichi:"四家立直",nagashimangan:"流局满贯",exhaustive_draw:'荒牌流局',kyuushu:'九种九牌',four_winds:'四风连打',four_riichis:'四家立直',four_kans:'四杠散了',three_rons:'三家和流局'}
 function askRestart(){
- if(!live||live.done||playingReview||spar||restarting)return
+ if(!live||live.done||playingReview||spar||coachMode||restarting)return
  clearTimeout(timeout)
  const v=live.view
  dialog('<div class="restartPrompt"><h2>放弃当前半庄？</h2><p>'+v.round+' · '+v.honba+' 本场。重开后将从东一局重新发牌。当前半庄的进度和标记会丢弃，已打完的小局也不计入历史或成长统计。</p><div class="row">'+btn('close','取消','border')+btn('restartNow',busy?'等待当前动作…':'放弃并重开')+'</div></div>')
@@ -3118,6 +3262,7 @@ function askRestart(){
 }
 async function newMatch(restart=false){
  if(busy||restarting||spar)return
+ if(coachMode){await enterCoach(true);return}
  if(restart?(!live||live.done||playingReview||!pop.open||!pop.querySelector('.restartPrompt')):(live&&!live.done))return
  const oldId=live?.id
  clearTimeout(timeout);busy=true
@@ -3133,7 +3278,7 @@ async function newMatch(restart=false){
    if(next.id!==oldId||next.seq!==live.seq+1)throw Error('牌局已变化，请刷新后再试。')
    if(next.done){ahead=null;live=next;pop.close();await showEndCue(live.summary);busy=false;drawLive();return}
   }
-  const fresh=restart?await api('restart',{id:oldId,seq:live.seq+(ahead?1:0)}):await api('new')
+  const fresh=restart?await api('restart',{id:oldId,seq:live.seq+(ahead?1:0),bots:settings.bots}):await api('new',{bots:settings.bots})
   if(restart){
    marked=new Set([...marked].filter(k=>!k.startsWith(oldId+'-')))
    save('marks',Array.from(marked))
@@ -3150,7 +3295,8 @@ async function newMatch(restart=false){
 }
 function options(){
  const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
- dialog('<div class="line"><h2>牌桌设置</h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',['录像节奏','快练','极速'])+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
+ const botSel='<div class="line topgap">对手阵容<select data-opt="bots">'+botPresets.map(([k,n])=>'<option value="'+k+'" '+(settings.bots===k?'selected':'')+'>'+n+'</option>').join('')+'</select></div><small>新开或重开半庄时生效。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。</small>'
+ dialog('<div class="line"><h2>牌桌设置</h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
 }
 function changePrefs(){
  floor.material.color.set(feltInk());U.reverse.value.set(backInk());resize();if(V)paintTable(V)
@@ -3195,17 +3341,33 @@ async function command(s){
  if(id==='expand'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();return}
  if(id==='rack'){cycleRack();return}
  if(id==='camera'){cameraPreset(viewIndex===0?2:0);$('#camera').textContent=viewIndex===0?'俯视':'实战';draw();return}
- if(id==='new'){await newMatch();return}
+ if(id==='new'){if(coachMode){coachMode=false;live=savedMatch;savedMatch=null}await newMatch();return}
+ if(id==='coach'){await enterCoach(false);return}
+ if(id==='coachNew'){await enterCoach(true);return}
+ if(id==='coachStage'){coachRiView=val==='1';compared='';coachShowAll=false;paintTable(V);renderCoachPanel();return}
+ if(id==='coachAll'){coachShowAll=!coachShowAll;renderCoachPanel();return}
+ if(id==='coachPick'){if(val==='reach'){coachRiView=true;compared='';coachShowAll=false}else compared=compared===val?'':val;paintTable(V);renderCoachPanel();return}
  if(id==='restart'){askRestart();return}
  if(id==='restartNow'){await newMatch(true);return}
  if(id==='continue'){settings.auto=false;pop.close();paused=false;await step(null);return}
  if(id==='analyze'){await openReport(live.id);return}
  if(id==='review'&&playingReview){overview();return}
  if(id==='past'||id==='review'){if(busy){notify('当前动作完成后可打开记录');return}await library(id==='review'?'games':'trend');return}
- if(id==='play'){if(!playingReview)return;history.replaceState(null,'',location.pathname);pop.close();if(live){setMode(false);drawLive()}else await newMatch();return}
+ if(id==='play'){
+  if(!playingReview&&!coachMode)return
+  if(coachMode){
+   if(busy)return notify('当前动作完成后可切换')
+   ++coachPxrTicket;ahead=null;coachMode=false;pop.close()
+   const st=await api('state');live=st.game;savedMatch=null
+   history.replaceState(null,'',location.pathname)
+   if(live){setMode(false,false);drawLive()}else await newMatch()
+   return
+  }
+  history.replaceState(null,'',location.pathname);pop.close();if(live){setMode(false,false);drawLive()}else await newMatch();return
+ }
  if(id==='pause'&&!playingReview){cancelInput();paused=!paused;renderTools();renderActions();schedule();return}
- if(id==='speed'){settings.speed=(settings.speed+1)%3;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);renderTools();schedule();return}
- if(id==='mark'){if(spar)return;if(busy||!live?.waiting)return notify('请在自己的决策点标记');let k=markedId();marked.has(k)?marked.delete(k):marked.add(k);save('marks',Array.from(marked));renderTools();return}
+ if(id==='speed'){settings.speed=(settings.speed+1)%speedLabels.length;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);renderTools();schedule();return}
+ if(id==='mark'){if(spar||coachMode)return;if(busy||!live?.waiting)return notify('请在自己的决策点标记');let k=markedId();marked.has(k)?marked.delete(k):marked.add(k);save('marks',Array.from(marked));renderTools();return}
  if(id==='group'){cancelInput();clearTimeout(timeout);branch=val;renderActions();paintTable(V);return}
  if(id==='pick'){choose(val);return}
  if(id==='back'){backAction();return}
@@ -3238,7 +3400,7 @@ async function init(){
    if(e.target.id==='clothFile'){importCloth(e.target.files[0]);return}
    const part=e.target.dataset.part
    if(part&&skinBefore){if(part==='mat'&&photo)photo.enabled=false;parts[part]=+e.target.value;if(part==='mat')pref.cloth=0;if(part==='shell')pref.back=0;skinPanel();applySkin();return}
-   let k=e.target.dataset.opt;if(k){if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;(['quick','speed'].includes(k)?settings:pref)[k]=+e.target.value;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);changePrefs()}}
+   let k=e.target.dataset.opt;if(k){if(k==='bots'){settings.bots=e.target.value;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);return}if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;(['quick','speed'].includes(k)?settings:pref)[k]=+e.target.value;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);if(k==='speed')renderTools();changePrefs()}}
   const data=await api('state');sample=data.sample;previous=data.past;live=data.game;marked=new Set(load('marks',[]))
   await syncStudy()
   setInterval(()=>{if(!document.hidden&&!busy&&!moving&&document.activeElement?.id!=='note')syncStudy()},30000)
@@ -3271,21 +3433,24 @@ function alignReview(){
  if(pxMode()&&dimensions[J.metric][1]!==1)J.metric='agreement'
  if(['bad5','bad10','loss'].includes(J.sort))J.sort='new'
 }
-function reviewPicks(book=false){
- const active=book?reviewers():reportModels(),pool=book?configured():report?.pxr?.state&&report.pxr.state!=='off'?'ABCP':'ABC'
- return '<div class="reviewPicks"><span>复盘模型</span>'+[...'ABCP'].map(b=>'<button data-do="book:pick:'+b+'" style="--ink:'+modelInk[b]+'" aria-pressed="'+active.includes(b)+'" '+(!pool.includes(b)?'disabled title="安装 PxR 后可用"':'')+'>'+(active.includes(b)?'✓ ':'')+namesOf(b)+'</button>').join('')+
+function reviewPicks(book=false,coaching=false){
+ const pool=book?configured():coaching?(coachPxrEnabled?'ABCP':'ABC'):report?.pxr?.state&&report.pxr.state!=='off'?'ABCP':'ABC'
+ const active=book?reviewers():coaching?coachModels():reportModels()
+ return '<div class="reviewPicks"><span>'+(coaching?'实时模型':'复盘模型')+'</span>'+[...'ABCP'].map(b=>'<button data-do="book:pick:'+b+'" style="--ink:'+modelInk[b]+'" aria-pressed="'+active.includes(b)+'" '+(!pool.includes(b)?'disabled title="安装 PxR 后可用"':'')+'>'+(active.includes(b)?'✓ ':'')+namesOf(b)+'</button>').join('')+
  (pool.includes('P')?btnBook('pick:'+(active==='P'?'all':'solo'),active==='P'?'全部':'只看 PxR'):'')+'</div>'
 }
 function selectReviewers(v){
- const book=pop.open&&pop.classList.contains('book'),pool=book?configured():report?.pxr?.state&&report.pxr.state!=='off'?'ABCP':'ABC'
- const old=book?reviewers():reportModels()
+ const book=pop.open&&pop.classList.contains('book'),coaching=!book&&coachMode&&!playingReview
+ const pool=book?configured():coaching?(coachPxrEnabled?'ABCP':'ABC'):report?.pxr?.state&&report.pxr.state!=='off'?'ABCP':'ABC'
+ const old=book?reviewers():coaching?coachModels():reportModels()
  const next=v==='all'?pool:v==='solo'?'P':[...pool].filter(b=>old.includes(b)!==(v===b)).join('')
  if(!next){notify('至少保留一个复盘模型');return}
  reviewMask=next;save('review-mask',next);alignReview();J.pageNo=0;J.category=''
  if(report?.frames){summaryByRow=report.frames.map(summary);railFor=null;previewToken++
   if(filter==='bad'&&!summaryByRow.some(s=>s.bad))filter='all'
  }
- if(book){if(playingReview&&report?.frames)renderReport();renderBook(pop.scrollTop);return}
+ if(book){if(playingReview&&report?.frames)renderReport();else if(coachMode)renderCoachPanel();renderBook(pop.scrollTop);return}
+ if(coaching){renderCoachPanel();return}
  if(pop.open&&document.getElementById('pxrSummary')){overview();return}
  if(playingReview){const y=aside.scrollTop;renderReport();aside.scrollTop=y}
 }
@@ -3400,15 +3565,15 @@ function statCells(items){
  return items.map(([key,v,sub])=>`<div><small>${key}</small><b>${v}</b>${sub?'<small>'+sub+'</small>':''}</div>`).join('')
 }
 function homePage(){
- const rows=J.archive,{n,t,places,sum}=lifetime(rows),last=rows.at(-1),match=live&&!live.done
+ const rows=J.archive,{n,t,places,sum}=lifetime(rows),last=rows.at(-1),official=coachMode?savedMatch:live,match=official&&!official.done
  const review=rows.flatMap(g=>refsFor(g)),b=J.model,ai=aggregate(J.rows.slice(-20),b)
  const action=match?'returnGame':'new'
  return `<section class="dawn">
  ${sunArt()}
  <div class="deckArt">${['1s','1p','7z'].map((k,i)=>`<div><img alt="" src="data:image/svg+xml;base64,${faces[k]}"></div>`).join('')}</div>
  <div class="dawnCopy"><small>四人麻将　 /　 东南战</small><h1>${match?'继续未完的半庄':'与 Miai 对局'}</h1>
- <p>${match?live.view.round+'　'+live.view.honba+' 本场　 ·　 自家 '+fmt(live.view.scores[0])+' 点':'三位本地对手　 ·　 赛后逐手复盘'}</p>
- <div>${btn(action,match?'继续对战　→':'开始半庄　→','strong')}${last?btnBook('open:'+last.id,'复盘上一场'):btn('importFile','导入牌谱')}</div></div></section>
+ <p>${match?official.view.round+'　'+official.view.honba+' 本场　 ·　 自家 '+fmt(official.view.scores[0])+' 点':'三位本地对手　 ·　 赛后逐手复盘'}</p>
+ <div>${btn(action,match?'继续对战　→':'开始半庄　→','strong')}${btn('coach','局内学习','border')}${last?btnBook('open:'+last.id,'复盘上一场'):btn('importFile','导入牌谱')}</div></div></section>
  <section class="homeGrid"><div class="lifeBox"><div class="lifeHdr"><h2>我的生涯</h2>${btnBook('page:career','详细统计　→')}</div>
  <div class="statCells">${statCells([['完成半庄',n],['平均顺位',avg(sum,n)],['一位率',ratio(places[0],n)],['和了率',ratio(t.win,t.ky)],['放铳率',ratio(t.deal,t.ky)]])}</div>
  <div class="lifeHdr"><h2>最近对局</h2>${btnBook('page:games','全部牌谱　→')}</div>
@@ -3888,14 +4053,14 @@ function riverTools(){
 
 // A layout is an index permutation only. Engine action ids always use the unchanged original array.
 let rackDrag=null
-const rackKey=v=>(spar?'lesson-layout':'match-layout')+'-'+(live?.id||'')+'-'+v.handNo
+const rackKey=v=>(spar?'lesson-layout':coachMode?'coach-layout':'match-layout')+'-'+(live?.id||'')+'-'+v.handNo
 const rackMode=()=>Number(settings.rack||0)
 const rackTitle=()=>['自动理牌','手动理牌','排列锁定'][rackMode()]
 const orderCache=new Map()
 function stashRack(v,row){
  const key=rackKey(v)
  orderCache.set(key,row)
- if(!spar)save('recent-layout',{key,row})
+ if(!spar&&!coachMode)save('recent-layout',{key,row})
  if(orderCache.size>24)orderCache.delete(orderCache.keys().next().value)
 }
 function handSlots(v){
@@ -4226,8 +4391,8 @@ function payment(s,a){
  return '<div class="payline">'+text+'</div><small>收取 '+fmt(total)+(pot?' ＋ 供托 '+fmt(pot):'')+' ＝ '+fmt(total+pot)+' 点</small>'
 }
 function finalView(s,mode){
- const gameEnd=mode==='end',review=mode==='review',training=mode==='practice'
- const title=training?'重打结束':review?'本局结算':gameEnd?'半庄结束 · 第 '+s.ranks[0]+' 位':'小局结算'
+ const gameEnd=mode==='end'||mode==='coachEnd',review=mode==='review',training=mode==='practice',coaching=mode==='coachLive'||mode==='coachEnd'
+ const title=training?'重打结束':review?'本局结算':mode==='coachEnd'?'学习结束 · 第 '+s.ranks[0]+' 位':gameEnd?'半庄结束 · 第 '+s.ranks[0]+' 位':'小局结算'
  let html=`<div class="line"><h2>${s.round}　${s.honba} 本场</h2><span class="mint">${title}</span>${review?btn('close','×'):''}</div>`
  const paid=s.deposits||[],sticks=s.startSticks||0
  html+=`<p class="pot">开局供托 ${sticks} 根　·　本局立直 ${paid.length} 根${paid.length?'（'+paid.map(i=>player[i]).join('、')+'）':''}</p>`
@@ -4263,7 +4428,7 @@ function finalView(s,mode){
  }
  html+=rows
  if(training)html+='<details class="lineResult"><summary>原线对比 · 查看两条路线与得失</summary>'+linesPanel(true)+'</details>'
- const next=review?btn('close','返回牌局','strong'):training?(canUndo()?btn('undo','撤回一步','border'):'')+btn('retrain','再次重打','border')+btn('exitTrain','返回复盘','strong'):gameEnd?btn('analyze','整场复盘','border')+btn('new','再来一场 →','strong'):btn('continue','确认 · 下一局 →','strong')
+ const next=review?btn('close','返回牌局','strong'):training?(canUndo()?btn('undo','撤回一步','border'):'')+btn('retrain','再次重打','border')+btn('exitTrain','返回复盘','strong'):mode==='coachEnd'?btn('play','退出学习','border')+btn('coachNew','重开学习局 →','strong'):mode==='coachLive'?btn('coachNew','重开学习局','border')+btn('continue','确认 · 下一局 →','strong'):gameEnd?btn('analyze','整场复盘','border')+btn('new','再来一场 →','strong'):btn('continue','确认 · 下一局 →','strong')
  dialog('<div class="resultPanel'+(review?'':' settleIn')+'">'+html+'<div class="endActions">'+(mode==='live'?btn('restart','重开半庄'):'')+next+'</div></div>')
 }
 function canReveal(){return playingReview&&!blind&&observed()?.peek&&observed()?.view===V}
@@ -4533,7 +4698,7 @@ async function openReport(id,go=null){
   }
   if(ticket!==reportRequest)return
  }while(data.pending)
- pop.close();openOthers=openWall=false;report=data;report.id=id;attachPxr(data);if(data.pxr?.state==='pending')watchPxr(data);idx=0;showAll=false;filter='all'
+ pop.close();openOthers=openWall=false;report=data;report.id=id;syncPlayers(data.events?.[0]?.names?[0,1,2,3].map(j=>data.events[0].names[((data.seat||0)+j)%4]):null);attachPxr(data);if(data.pxr?.state==='pending')watchPxr(data);idx=0;showAll=false;filter='all'
  summaryByRow=report.frames.map(summary);totals=calcTotals(report.frames);trail=[]
  for(let i=0;i<report.frames.length;i++)if(marked.delete(id+'-'+report.frames[i].seq))star.add(id+'-'+i)
  save('marks',[...marked])
@@ -4792,7 +4957,14 @@ function download(){
 }
 async function reviewCmd(id,val){
  if(id==='record'){await openReport(val);return}
- if(id==='returnGame'){pop.close();if(live&&!live.done){setMode(false);drawLive()}else if(live?.done&&!playingReview)settled();return}
+ if(id==='returnGame'){
+  pop.close()
+  if(coachMode){
+   ++coachPxrTicket;ahead=null;coachMode=false
+   const st=await api('state');live=st.game;savedMatch=null
+  }
+  if(live&&!live.done){setMode(false,false);drawLive()}else if(live?.done&&!playingReview)settled();return
+ }
  if(!playingReview)return
  const f=currentRow(),k=reportKey(idx)
  if(id==='retry'){openOthers=openWall=false;blind=true;compared='';trial='';branch='';aside.scrollTop=0}

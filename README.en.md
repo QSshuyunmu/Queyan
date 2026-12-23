@@ -8,6 +8,16 @@ Play a full four-player riichi mahjong match against three Miai opponents on Win
 
 ![Queyan table at the start of a match](preview.png)
 
+## Desktop app
+
+Extract the full portable archive and run Queyan.exe. WebView2 Runtime is required. No browser window or listening port is needed. To build from source, run setup.cmd followed by `py -3.11 build_desktop.py`. Launch `build/app/Queyan.exe`. Use the web version for phone access. See [Desktop notes](DESKTOP.md).
+
+## Live Coach, opponent presets & MCP
+
+- **Live Coach**: An isolated study table separate from official matches and career stats. Nothing is saved, and all enabled AIs (Miai A / B / C and PxR) show live recommendations on every decision.
+- **Opponent presets & 4-step speed**: Switch between Mixed (A/B/C), Top-1 focus (3× A), Balanced (3× B), and Avoid-4th (3× C) tables, plus a 4-tier speed selector (Slow / Medium / Fast / Turbo). End-of-game rules remain RiichiEnv Tenhou rules.
+- **Local MCP Server**: Stdlib-only `queyan_mcp.py` lets MCP-compatible AI tools read saved records and user flags (read-only), run counterfactual mutations, and synthesize custom positions for instant evaluation. See [MCP guide](MCP.md).
+
 ## Quick start
 
 1. Install 64-bit Python 3.11 for Windows with the Python Launcher, pip and Tk. Check with `py -3.11 --version`. Use a browser with WebGL enabled.

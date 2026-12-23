@@ -64,7 +64,7 @@ def main():
  try:
   if json.loads(request('GET','/ping')[2]).get('app')!='queyan-public-1':raise ValueError()
  except Exception:
-  messagebox.showinfo(tr('雀研','Queyan','雀研'),tr('请先用桌面快捷方式打开雀研，再开启手机连接。','Start Queyan on this PC before connecting your phone.','先にPCで雀研を起動してください。'));return
+  messagebox.showinfo(tr('雀研','Queyan','雀研'),tr('请先关闭独立桌面版，再打开雀研网页版。','Close the desktop app and start the web version first.','デスクトップ版を閉じてブラウザ版を起動してください。'));return
  ips=list(dict.fromkeys(addr[4][0] for addr in socket.getaddrinfo(socket.gethostname(),None,socket.AF_INET) if any(ipaddress.ip_address(addr[4][0]) in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))))
  if not ips:messagebox.showinfo(tr('雀研','Queyan','雀研'),tr('没有找到局域网地址，请检查 Wi-Fi。','No local address found. Check your Wi-Fi connection.','LANアドレスが見つかりません。Wi-Fiを確認してください。'));return
  label(tr('选择与手机同一网络的电脑地址','Select the PC address on your phone’s network','スマホと同じネットワークのPCのアドレスを選択'))

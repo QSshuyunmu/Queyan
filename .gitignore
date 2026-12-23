@@ -1,4 +1,5 @@
 .venv/
+build/
 .runtime/
 __pycache__/
 *.py[cod]

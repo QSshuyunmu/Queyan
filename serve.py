@@ -18,11 +18,11 @@ def atomic(dest,obj):
 pending={}
 pending_dir=folder/'pending'
 def snapshot(g):
- return dict(id=g.id,seed=g.seed,seat=g.seat,sources={f["seq"]:f["inputSource"] for f in g.frames if "inputSource" in f},actions=g.choices,hold=g.hold,seq=g.seq,done=g.e.done(),errors=g.botErrors)
+ return dict(id=g.id,seed=g.seed,seat=g.seat,bots=g.bots,sources={f["seq"]:f["inputSource"] for f in g.frames if "inputSource" in f},actions=g.choices,hold=g.hold,seq=g.seq,done=g.e.done(),errors=g.botErrors)
 def save():
  atomic(savepath,snapshot(m))
 def rebuild(a):
- g=Match(a['seed'],seat=a.get('seat',0));g.id=a['id'];g.enabled=False
+ g=Match(a['seed'],seat=a.get('seat',0),bots=a.get('bots','ABC'));g.id=a['id'];g.enabled=False
  for x in a['actions']:
   if g.hold:g.step()
   g.step(replay={int(i):k for i,k in x.items()})
@@ -94,9 +94,31 @@ def archived(i):
   if file.is_file() and not file.is_symlink():return file
  raise ValueError('该牌谱尚未开放复盘')
 sparring={}
+coach=None
 from concurrent.futures import ThreadPoolExecutor
 analysis_lane=ThreadPoolExecutor(max_workers=1)
+coach_pxr_lane=ThreadPoolExecutor(max_workers=1)
 continuations={}
+coach_pxr_jobs={}
+def coach_pxr_result(cid,seq):
+ from pxr_review import CONFIG,run_batch
+ if not CONFIG.is_file():return dict(state='off')
+ if not coach or coach.id!=cid or coach.seq!=seq:return dict(state='stale')
+ token=(cid,seq)
+ job=coach_pxr_jobs.get(token)
+ if job is None:
+  for old,task in list(coach_pxr_jobs.items()):
+   if old!=token:task.cancel();coach_pxr_jobs.pop(old,None)
+  raw=coach.coach_pxr_raw()
+  if not raw:return dict(state='stale')
+  job=coach_pxr_lane.submit(lambda r=raw:run_batch([r])[0][0])
+  coach_pxr_jobs[token]=job
+ if not job.done():return dict(state='pending')
+ try:return dict(state='ready',row=job.result())
+ except Exception:
+  coach_pxr_jobs.pop(token,None)
+  traceback.print_exc()
+  return dict(state='error')
 def call_result(i,idx,tracks='ABC'):
  from handlab import follow_calls
  if not isinstance(tracks,str) or not tracks or len(tracks)>4 or any(x not in 'ABCP' for x in tracks):raise ValueError('Invalid reviewers')
@@ -127,8 +149,29 @@ def read_archive(i):
     data['decks']=walls
  return data
 def api(path,q):
- global m
+ global m,coach
  store()
+ if path=='coach_state':
+  from pxr_review import CONFIG
+  return dict(game=coach.status() if coach else None,pxr=CONFIG.is_file())
+ if path=='coach_new':
+  old=coach
+  fresh=Match(review=False,bots=q.get('bots','ABC'),coach=True)
+  coach=fresh
+  coach_pxr_jobs.clear()
+  if old:old.abandon()
+  from pxr_review import CONFIG
+  return dict(game=coach.status(),pxr=CONFIG.is_file())
+ if path=='coach_step':
+  if not coach or coach.id!=q['id'] or coach.seq!=q['seq']:raise ValueError('学习局进度已变化，请重开或刷新')
+  coach.step(q.get('key'))
+  return coach.status()
+ if path=='coach_pxr':
+  return coach_pxr_result(q.get('id'),q.get('seq'))
+ if path=='coach_drop':
+  if coach:coach.abandon();coach=None
+  coach_pxr_jobs.clear()
+  return {}
  if path=='study':
   from review_edits import commit
   data=commit(folder,q)
@@ -184,7 +227,7 @@ def api(path,q):
   if not m or m.id!=q.get('id') or m.seq!=q.get('seq') or m.e.done():
    raise ValueError('牌局已变化或半庄已结束，请刷新后再试。')
   old=m
-  fresh=Match()
+  fresh=Match(bots=q.get('bots',old.bots))
   try:
    status=fresh.status()
    atomic(savepath,snapshot(fresh))
@@ -203,7 +246,7 @@ def api(path,q):
    pending_dir.mkdir(exist_ok=True)
    atomic(pending_dir/(m.id+'.json'),snapshot(m))
    pending[m.id]=m
-  m=Match();save();return m.status()
+  m=Match(bots=q.get('bots','ABC'));save();return m.status()
  if path=='step':
   if not m or m.id!=q['id'] or m.seq!=q['seq']:raise ValueError('进度已变化，请刷新页面')
   count=len(m.frames)
@@ -258,6 +301,14 @@ class Handler(BaseHTTPRequestHandler):
   except ValueError as ex:self.sendb({'error':str(ex)},status=409)
   except Exception:
    traceback.print_exc();self.sendb({'error':'牌局未能推进，刷新可重新读取已保存进度。'},status=500)
+def own_records():
+ import msvcrt
+ lock=open(folder/'.queyan.lock','a+b')
+ try:msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+ except OSError:
+  lock.close()
+  raise RuntimeError('Close the other Queyan window before using this folder.')
+ return lock
 def main():
  global m,Match
  m=None
@@ -267,6 +318,7 @@ def main():
    if '--quiet' not in sys.argv:webbrowser.open(url)
    return
  except Exception:pass
+ guard=own_records()
  from core import Match
  restore()
  with HTTPServer(('127.0.0.1',port),Handler) as server:

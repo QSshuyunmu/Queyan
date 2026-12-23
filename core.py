@@ -31,6 +31,8 @@ def warm(reader,end,history):
   reader.close();reader.s=model.new_mjai_session(seat=reader.i,bot=reader.bot,top_k=48);reader.n=0
   return advance(reader,end,history)
 tableNames=['自家','Miai A','Miai B','Miai C']
+PRESETS={'ABC':('A','B','C'),'AAA':('A','A','A'),'BBB':('B','B','B'),'CCC':('C','C','C')}
+coach_pool=ThreadPoolExecutor(max_workers=3)
 def tile(n):
  if n>=108:return 'ESWNPFC'[n//4-27]
  return str(n//4%9+1)+'mps'[n//36]+('r' if n in (16,52,88) else '')
@@ -135,12 +137,15 @@ class Match:
   for k in ('scores','deltas','tehais','tenpais'):
    if isinstance(r.get(k),list) and len(r[k])==4:r[k]=self.rotate(r[k])
   return r
- def __init__(self,seed=None,review=True,seat=None,env=None,prior=None,original=None):
+ def __init__(self,seed=None,review=True,seat=None,env=None,prior=None,original=None,bots='ABC',coach=False):
   self.seat=(secrets.randbelow(4) if seed is None else 0) if seat is None else seat
   assert self.seat in range(4)
-  self.names=[tableNames[self.rel(i)] for i in range(4)]
+  self.bots=bots if bots in PRESETS else 'ABC'
+  self.coach=bool(coach)
+  labels=['自家']+['Miai '+b for b in PRESETS[self.bots]]
+  self.names=[labels[self.rel(i)] for i in range(4)]
   self.id=uuid.uuid4().hex[:12];self.seed=seed if seed is not None else secrets.randbits(32)
-  self.review=review; self.e=env if env is not None else setup(self.seed);self.decks={};self.frames=[];self.results=[];self.jobs=[];self.readers={};self.botErrors=[];self.choices=[];self.hold=False;self.seq=0
+  self.review=False if self.coach else review; self.e=env if env is not None else setup(self.seed);self.decks={};self.frames=[];self.results=[];self.jobs=[];self.readers={};self.coach_readers={};self._coach_cache=None;self.botErrors=[];self.choices=[];self.hold=False;self.seq=0
   self.work={};self.enabled=True;self.motion=[];self.blocked=None
   self.review_stop=Event()
   self.log=self.e.mjai_log;self.openHand(self.log[1:],prior,original);self.prepare();self.queue()
@@ -148,6 +153,8 @@ class Match:
   self.close()
   self.h=events[0];self.history=[{'type':'start_game','names':self.names}]+events
   self.readers={i:Reader(i,self.names[i][-1]) for i in range(4) if i!=self.seat}
+  if self.coach:self.coach_readers={b:Reader(self.seat,b) for b in 'ABC'}
+  self._coach_cache=None
   self.startIndex=len(self.frames);self.handActs=[];e=self.e
   if original is None:
    hands=e.hands;hands[e.oya].remove(e.drawn_tile)
@@ -161,7 +168,29 @@ class Match:
    self.work[i]=lanes[i].submit(warm,reader,len(self.history),self.history)
  def close(self):
   for i,r in self.readers.items():lanes[i].submit(r.close)
-  self.work={};self.readers={}
+  for r in self.coach_readers.values():coach_pool.submit(r.close)
+  self.work={};self.readers={};self.coach_readers={};self._coach_cache=None
+ def coach_eval(self):
+  if not self.coach or not self.actionable or self.hold or self.e.done():return None
+  if self._coach_cache and self._coach_cache[0]==self.seq:return self._coach_cache[1]
+  hist=list(self.history)
+  def run_one(b):
+   r=self.coach_readers.get(b)
+   if r is None:
+    r=Reader(self.seat,b);self.coach_readers[b]=r
+   try:return r.run(hist,True)
+   except Exception:
+    r.close();r=Reader(self.seat,b);self.coach_readers[b]=r
+    try:return r.run(hist,True)
+    except Exception as er:return {'error':str(er)[:110]}
+  futs={b:coach_pool.submit(run_one,b) for b in 'ABC'}
+  out={b:f.result() for b,f in futs.items()}
+  self._coach_cache=(self.seq,out)
+  return out
+ def coach_pxr_raw(self):
+  if not self.coach or not self.actionable or self.hold or self.e.done():return None
+  v=self.view()
+  return dict(seat=self.seat,events=list(self.history),frames=[dict(view=dict(handNo=0,drawn=v['drawn'],cards=v['cards'],options=v['options']),at=len(self.history))])
  def abandon(self):
   self.enabled=False
   self.review_stop.set()
@@ -180,7 +209,9 @@ class Match:
   if drawn:cards.remove(e.drawn_tile);cards.append(e.drawn_tile)
   return dict(handNo=len(self.results),round=fmtRound(h),dealer=self.rel(h['oya']),scores=self.rotate(e.scores()),honba=h['honba'],sticks=e.riichi_sticks,reach=self.rotate(e.riichi_declared),drawn=drawn,drawSeat=next((self.rel(a['actor']) if a['type']=='tsumo' else -1 for a in reversed(self.history) if a['type'] in ('tsumo','chi','pon','dahai','kakan','ankan','daiminkan')),-1),cards=list(map(tile,cards)),sizes=self.rotate(list(map(len,e.hands))),rivers=self.rotate(rs),melds=[[self.event(a) for a in row] for row in self.rotate(ms)],last=self.rel(last),left=len(e.wall)-14,dora=list(map(tile,e.dora_indicators)),turn=sum(a['type']=='dahai' and a['actor']==self.seat for a in self.history)+1,active=self.rel(e.current_player),options={k:self.event(v[0]) for k,v in self.opts.get(self.seat,{}).items()} if self.actionable else {},incoming=self.event(self.history[-1]) if self.history[-1]['type'] in ('dahai','ankan','kakan') else None)
  def status(self):
-  return dict(id=self.id,seq=self.seq,blocked=self.blocked,motion=[self.event(a) for a in self.motion],view=self.view(),done=self.e.done(),prev=self.results[-1] if self.results and not self.hold else None,summary=self.results[-1] if self.hold else None,waiting=self.actionable and not self.hold,botErrors=len(self.botErrors),handCount=len(self.results))
+  out=dict(id=self.id,seq=self.seq,bots=self.bots,names=self.rotate(self.names),blocked=self.blocked,motion=[self.event(a) for a in self.motion],view=self.view(),done=self.e.done(),prev=self.results[-1] if self.results and not self.hold else None,summary=self.results[-1] if self.hold else None,waiting=self.actionable and not self.hold,botErrors=len(self.botErrors),handCount=len(self.results))
+  if self.coach:out['coach']=self.coach_eval()
+  return out
  def bot(self,i,opts):
   if len(opts)==1:return next(iter(opts))
   try:
@@ -190,7 +221,7 @@ class Match:
   except Exception as err:
    self.botErrors.append((len(self.results),self.seq,i,str(err)))
    print('BOT ERROR',self.botErrors[-1],flush=True)
-   lanes[i].submit(self.readers[i].close);self.readers[i]=Reader(i,'ABC'[self.rel(i)-1])
+   lanes[i].submit(self.readers[i].close);self.readers[i]=Reader(i,self.names[i][-1])
    return next((k for k in opts if k=='hora' or k=='none' or k.endswith(':1') and k.startswith('dahai')),next(iter(opts)))
  def step(self,human=None,replay=None):
   global resume_at
