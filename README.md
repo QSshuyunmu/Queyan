@@ -1,6 +1,8 @@
-# 雀研 · Queyan
+# 雀研 · Queyan (`v0.3.0`)
 
 [默认四轨复盘 · Miai A/B/C + PxR](PXR.md) · 在复盘或成长记录里自由组合，也可只看 PxR。新老用户运行 `setup.cmd`，按 Y 安装本地 PxR（权重仅限非商业用途，无需 WSL）。历史牌谱支持补算。
+
+**下载与升级提示**：请优先从右侧 **[Releases](https://github.com/QSshuyunmu/Queyan/releases)** 下载最新 Windows 便携压缩包，或通过 `git pull` / `Code → Download ZIP` 获取最新源码。**请勿使用群聊中流传的早期测试包**（2026-12-22 之前的旧版在部分显卡上存在 `8m / 6p / 4s / 西` 牌面花屏及黑边问题，已在 `4468213` 修复）。可在软件「首页」或「设置」标题栏核对当前版本号；网页版更新后请按 `Ctrl+F5` 强制刷新缓存。
 
 **简体中文** · [English](README.en.md) · [日本語](README.ja.md)
 
@@ -16,8 +18,9 @@
 
 已有便携压缩包时，完整解压后双击 Queyan.exe。无需启动器、外部浏览器或监听端口。需要系统安装 WebView2 Runtime。源码构建请先运行 setup.cmd，再执行 `py -3.11 build_desktop.py`，启动 `build/app/Queyan.exe`。同一存档目录一次只能用一个客户端。手机连接请使用下方网页版。详见 [桌面版说明](DESKTOP.md)。
 
-## 局内学习、对手阵容与 MCP
+## 局内学习、外部牌谱导入/导出与 MCP
 
+- **外部牌谱导入与 `tenhou/6` JSON 导出**：支持导入天凤链接（`tenhou.net/0/?log=...` / `tenhou.net/6/#json=...`）、`Tenhou/6` JSON（兼容雀魂牌谱屋/导出插件生成的四麻牌谱）、天凤 `.mjlog` XML 与 MJAI JSONL，任选四家视角自动运行 Miai A/B/C（及后台 PxR）四轨复盘；外部牌谱与雀研对战生涯默认隔离并支持按来源筛选。任意雀研复盘均支持一键导出/复制标准 **`tenhou/6` JSON**。
 - **局内学习**：独立于正式半庄和生涯成长记录，不保存牌谱，每一手实时显示所有已启用 AI（Miai A / B / C 与 PxR）的推荐分布，支持在正式半庄进行中随时切入练习。
 - **对手阵容与四档节奏**：可在设置或局内学习中切换混合桌（A·B·C）、争一桌（三家 A）、平衡桌（三家 B）、避四桌（三家 C），并提供录像(慢) / 中速 / 快练 / 极速四档下拉节奏。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。
 - **本地 MCP Server**：内置零依赖 stdio 服务 `queyan_mcp.py`，支持外部 AI 只读查询牌谱与本人标记、做反事实改谱验证，或直接构造自定义局面并调用本地模型评估。详见 [MCP 说明](MCP.md)。

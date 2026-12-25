@@ -33,7 +33,7 @@ for file in ('bin/LICENSE','bin/libmikiri_c.dll','bin/mikiri.json','code/mikiri_
     target=dest/'.runtime'/file
     target.parent.mkdir(parents=True,exist_ok=True)
     shutil.copy2(args.deps/'.runtime'/file,target)
-for name in ['core.py','serve.py','review_edits.py','vault.py','handlab.py','desktop_worker.py','pxr_review.py','pxr_worker.py','setup_pxr.py','queyan_mcp.py','MCP.md','pxr-win311.zip','PXR.md','jade.ico','LICENSE','CREDITS.txt','smoke.py']:
+for name in ['core.py','serve.py','review_edits.py','vault.py','handlab.py','tenhou6.py','desktop_worker.py','pxr_review.py','pxr_worker.py','setup_pxr.py','queyan_mcp.py','MCP.md','pxr-win311.zip','PXR.md','jade.ico','LICENSE','CREDITS.txt','smoke.py']:
     shutil.copy2(src/name,dest/name)
 ui=dest/'ui'
 shutil.copy2(src/'DESKTOP.md',dest)

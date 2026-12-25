@@ -1,6 +1,8 @@
-# 雀研 · Queyan
+# 雀研 · Queyan (`v0.3.0`)
 
 [Four reviewers · Miai A/B/C + PxR](PXR.md) · Choose any combination or PxR alone in reviews and stats. Run `setup.cmd` on install or upgrade and choose Y for local PxR (non-commercial weights, no WSL required). Saved games can be backfilled.
+
+**Download & Upgrade**: Prefer the latest portable zip from **[Releases](https://github.com/QSshuyunmu/Queyan/releases)** or pull `main`. Check the version badge in Home or Settings; after updating the web edition, hard-refresh with `Ctrl+F5`.
 
 [简体中文](README.md) · **English** · [日本語](README.ja.md)
 
@@ -12,8 +14,9 @@ Play a full four-player riichi mahjong match against three Miai opponents on Win
 
 Extract the full portable archive and run Queyan.exe. WebView2 Runtime is required. No browser window or listening port is needed. To build from source, run setup.cmd followed by `py -3.11 build_desktop.py`. Launch `build/app/Queyan.exe`. Use the web version for phone access. See [Desktop notes](DESKTOP.md).
 
-## Live Coach, opponent presets & MCP
+## Live Coach, External Log Import/Export & MCP
 
+- **External log import & `tenhou/6` JSON export**: Import 4-player Tenhou URLs (`tenhou.net/0/?log=...` / `tenhou.net/6/#json=...`), `tenhou/6` JSON (including Majsoul exported logs), Tenhou `.mjlog` XML, and MJAI JSONL, pick any seat for full Miai A/B/C + PxR review, kept separate from Queyan career stats with source filters. Export or copy any Queyan match as standard **`tenhou/6` JSON**.
 - **Live Coach**: An isolated study table separate from official matches and career stats. Nothing is saved, and all enabled AIs (Miai A / B / C and PxR) show live recommendations on every decision.
 - **Opponent presets & 4-step speed**: Switch between Mixed (A/B/C), Top-1 focus (3× A), Balanced (3× B), and Avoid-4th (3× C) tables, plus a 4-tier speed selector (Slow / Medium / Fast / Turbo). End-of-game rules remain RiichiEnv Tenhou rules.
 - **Local MCP Server**: Stdlib-only `queyan_mcp.py` lets MCP-compatible AI tools read saved records and user flags (read-only), run counterfactual mutations, and synthesize custom positions for instant evaluation. See [MCP guide](MCP.md).

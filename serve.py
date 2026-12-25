@@ -180,6 +180,20 @@ def api(path,q):
   from vault import pack
   data=read_archive(q['id'])
   return pack(data)
+ if path=='export_tenhou6':
+  from tenhou6 import export_tenhou6
+  data=read_archive(q['id'])
+  obj=export_tenhou6(data)
+  return dict(data=obj,filename=f"queyan-{q['id']}-tenhou6.json")
+ if path=='ext_preview':
+  from tenhou6 import preview_external
+  return preview_external(text=q.get('text'),url=q.get('url'))
+ if path=='ext_import':
+  from tenhou6 import start_import_external
+  return start_import_external(q.get('token'),q.get('seat',0),folder,atomic)
+ if path=='ext_import_status':
+  from tenhou6 import poll_import_external
+  return poll_import_external(q.get('job'))
  if path=='restore':
   from vault import restore as restore_entry
   return restore_entry(q,folder,archived,set(pending)|({m.id} if m and not m.e.done() else set()),atomic)
@@ -296,7 +310,7 @@ class Handler(BaseHTTPRequestHandler):
   if self.headers.get('Host')!=addr or self.headers.get('Origin')!=url or self.headers.get('X-Dojo')!='1':return self.send_error(403)
   try:
    n=int(self.headers.get('Content-Length',0))
-   if n<2 or n>(16777216 if self.path in ('/restore','/study') else 4096):raise ValueError('invalid length')
+   if n<2 or n>(16777216 if self.path in ('/restore','/study','/ext_preview') else 4096):raise ValueError('invalid length')
    self.sendb(api(self.path[1:],json.loads(self.rfile.read(n))))
   except ValueError as ex:self.sendb({'error':str(ex)},status=409)
   except Exception:

@@ -13,7 +13,7 @@ main{display:flex;min-height:0;flex:1}#game{position:relative;flex:1;min-width:0
 .pressTip.cancelled{color:#ffbc86;border-color:#b17955}
 #notice{position:absolute;top:13%;left:50%;transform:translateX(-50%);pointer-events:none;padding:10px 18px;border-radius:8px;background:#08171cf0;font-size:15px;opacity:0;transition:opacity .1s}#notice.show{opacity:1}
 .tile{display:inline-flex;justify-content:center;align-items:center;width:26px;height:35px;border-radius:3px;background:linear-gradient(130deg,#fffffb,#eeead9);box-shadow:inset 0 -2px 0 #968c74,0 2px 0 #ba8027;margin:0 1px;vertical-align:middle}.tile img{width:91%;height:91%;object-fit:contain;pointer-events:none}
-footer button,.border,select{border-color:#ffffff24}select option{background:#102027;color:#edf4f2}footer select{padding:6px 9px;background:#0e1d23;color:inherit;font-size:14px}.coachTag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:12px;background:#183a36;color:var(--mint);border:1px solid #488e7d}.coachBar{display:flex;align-items:center;gap:6px;margin-top:10px}.coachBar select{flex:1;min-width:0;padding:5px 8px;font-size:13px;background:#0d1c22}button.on:not(nav button){background:#184a43;color:#9ef5da;border-color:#4d9684}footer b{font-size:15px}kbd{font:12px Consolas;color:#91a3aa;margin-left:2px}.who{font-size:13px}
+footer button,.border,select{border-color:#ffffff24}select option{background:#102027;color:#edf4f2}footer select{padding:6px 9px;background:#0e1d23;color:inherit;font-size:14px}.coachTag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font-size:12px;background:#183a36;color:var(--mint);border:1px solid #488e7d}.originTag{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;margin-left:5px;background:#223846;color:#9fd4ff;border:1px solid #4a7899}.seatGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.seatCard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#102026;text-align:left}.seatCard.on{border-color:var(--mint);background:#173d38}.coachBar{display:flex;align-items:center;gap:6px;margin-top:10px}.coachBar select{flex:1;min-width:0;padding:5px 8px;font-size:13px;background:#0d1c22}button.on:not(nav button){background:#184a43;color:#9ef5da;border-color:#4d9684}footer b{font-size:15px}kbd{font:12px Consolas;color:#91a3aa;margin-left:2px}.who{font-size:13px}
 #report{flex:none;width:clamp(368px,30vw,520px);background:#132228;border-left:1px solid var(--line);overflow:auto;scrollbar-color:#41616b transparent;padding:18px}
 h1,h2,h3,p{margin:0}h2{font-size:22px}h3{font-size:16px}p{color:#bbcdd2;font-size:14px;line-height:1.7}hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .line{justify-content:space-between}.line+.line,.row+.row{margin-top:10px}.row{flex-wrap:wrap}.topgap{margin-top:16px}
@@ -1417,7 +1417,20 @@ const QL=(()=>{
  "正在计算实时推荐…": ["Computing live recommendations…", "リアルタイム推奨を計算中…"],
  "PxR 计算中…": ["PxR computing…", "PxR 計算中…"],
  "未安装 PxR（当前仅显示 Miai A / B / C）": ["PxR not installed (showing Miai A / B / C)", "PxR未導入（Miai A / B / Cのみ表示）"],
- "每打实时显示全部 AI 推荐，不保存且不计入生涯统计": ["Real-time picks from all AIs on every turn. Never saved to career stats.", "毎打すべてのAI推奨をリアルタイム表示。戦績には保存されません。"]
+ "每打实时显示全部 AI 推荐，不保存且不计入生涯统计": ["Real-time picks from all AIs on every turn. Never saved to career stats.", "毎打すべてのAI推奨をリアルタイム表示。戦績には保存されません。"],
+ "导入外部牌谱": ["Import Tenhou / Majsoul", "外部牌譜を取込"],
+ "天凤6 JSON": ["Tenhou/6 JSON", "天鳳6 JSON"],
+ "导出天凤6 JSON": ["Export Tenhou/6 JSON", "天鳳6 JSON出力"],
+ "复制天凤6 JSON": ["Copy Tenhou/6 JSON", "天鳳6 JSONコピー"],
+ "已复制 Tenhou/6 JSON": ["Copied Tenhou/6 JSON", "天鳳6 JSONをコピーしました"],
+ "仅雀研": ["Queyan only", "雀研のみ"],
+ "外部牌谱": ["External logs", "外部牌譜"],
+ "天凤": ["Tenhou", "天鳳"],
+ "雀魂": ["Majsoul", "雀魂"],
+ "解析预览": ["Parse & Preview", "解析・プレビュー"],
+ "选择外部牌谱文件": ["Choose log file", "牌譜ファイルを選択"],
+ "开始四轨分析并导入": ["Analyze & Import", "解析して取り込む"],
+ "选择复盘视角（自家座位）": ["Choose review perspective (seat)", "検討する視点（自家）を選択"]
 }
  const yaku={
  "門前清自摸和": "Menzen tsumo",
@@ -2896,6 +2909,7 @@ function transition(before,after,list,selected){
 }
 
 let live=null,previous=[],playingReview=false,coachMode=false,savedMatch=null,coachPxr={state:'off'},coachPxrTicket=0,coachPxrEnabled=false,coachRiView=false,coachShowAll=false,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
+const APP_VERSION='v0.3.0'
 const speedLabels=['录像 (慢)','中速','快练','极速']
 const botPresets=[['ABC','混合桌 (A · B · C)'],['AAA','争一桌 (三家 A · 45/0/-15/-30)'],['BBB','平衡桌 (三家 B · 45/15/-15/-45)'],['CCC','避四桌 (三家 C · 30/15/0/-45)']]
 const _rawOpt=load('options',{})
@@ -3296,7 +3310,7 @@ async function newMatch(restart=false){
 function options(){
  const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
  const botSel='<div class="line topgap">对手阵容<select data-opt="bots">'+botPresets.map(([k,n])=>'<option value="'+k+'" '+(settings.bots===k?'selected':'')+'>'+n+'</option>').join('')+'</select></div><small>新开或重开半庄时生效。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。</small>'
- dialog('<div class="line"><h2>牌桌设置</h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
+ dialog('<div class="line"><h2>牌桌设置 <small class="muted">'+APP_VERSION+'</small></h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
 }
 function changePrefs(){
  floor.material.color.set(feltInk());U.reverse.value.set(backInk());resize();if(V)paintTable(V)
@@ -3309,6 +3323,12 @@ async function command(s){
  if(s==='queueNext')return nextPractice()
  const [id,...v]=s.split(':'),val=v.join(':')
  if(id==='backup'||id==='singleExport'){await backupGames(id==='singleExport'?report.id:null);return}
+ if(id==='exportT6'||id==='copyT6'){await exportTenhou6File(report.id,id==='copyT6');return}
+ if(id==='extImportOpen'){openExternalImport();return}
+ if(id==='extPickFile'){pickExternalFile();return}
+ if(id==='extParse'){await runExternalPreview();return}
+ if(id==='extSeat'){extState.seat=+val;renderExternalDialog();return}
+ if(id==='extCommit'){await commitExternalImport();return}
  if(id==='syncShelf'){await chooseShelf();return}
  if(id==='importFile'){pickRecords();return}
  if(await handCommand(id,val))return
@@ -3463,7 +3483,8 @@ const metricName=k=>dimensions[k][0]
 const thresholds={bad:.01,bad5:.05,bad10:.10}
 const rateKey=()=>J.metric in thresholds?J.metric:'bad'
 const traces=()=>dimensions[J.metric][1]===1?reviewers():reviewers().replace('P','')
-const J={page:'trend',model:'ABCP'.includes(bookPrefs.model)&&bookPrefs.model?bookPrefs.model:'C',metric:'agreement',range:100,roll:1,compare:true,rows:[],missing:[],status:{},search:'',sort:'new',rank:0,kind:'bad',category:'',pageNo:0}
+const J={page:'trend',model:'ABCP'.includes(bookPrefs.model)&&bookPrefs.model?bookPrefs.model:'C',metric:'agreement',origin:'all',range:100,roll:1,compare:true,rows:[],missing:[],status:{},search:'',sort:'new',rank:0,kind:'bad',category:'',pageNo:0}
+const originLabels={queyan:'雀研',tenhou:'天凤',mjsoul:'雀魂',mjai:'MJAI'}
 const modelInk={A:'#f3bc71',B:'#89afff',C:'#65e1bb',P:'#d1b1ff'}
 const dimensions={agreement:['一致率',1,1],hits:['首选命中率',1,1],bad:['1% 恶手率',1,-1],bad5:['5% 恶手率',1,-1],bad10:['10% 恶手率',1,-1],mean:['每步损失',3,-1],badLoss:['恶手损失 / 场',2,-1]}
 const escText=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -3565,19 +3586,19 @@ function statCells(items){
  return items.map(([key,v,sub])=>`<div><small>${key}</small><b>${v}</b>${sub?'<small>'+sub+'</small>':''}</div>`).join('')
 }
 function homePage(){
- const rows=J.archive,{n,t,places,sum}=lifetime(rows),last=rows.at(-1),official=coachMode?savedMatch:live,match=official&&!official.done
+ const ownRows=J.archive.filter(g=>g.origin==='queyan'),rows=J.archive,{n,t,places,sum}=lifetime(ownRows),last=rows.at(-1),official=coachMode?savedMatch:live,match=official&&!official.done
  const review=rows.flatMap(g=>refsFor(g)),b=J.model,ai=aggregate(J.rows.slice(-20),b)
  const action=match?'returnGame':'new'
  return `<section class="dawn">
  ${sunArt()}
  <div class="deckArt">${['1s','1p','7z'].map((k,i)=>`<div><img alt="" src="data:image/svg+xml;base64,${faces[k]}"></div>`).join('')}</div>
- <div class="dawnCopy"><small>四人麻将　 /　 东南战</small><h1>${match?'继续未完的半庄':'与 Miai 对局'}</h1>
+ <div class="dawnCopy"><small>四人麻将　 /　 东南战　 ·　 ${APP_VERSION}</small><h1>${match?'继续未完的半庄':'与 Miai 对局'}</h1>
  <p>${match?official.view.round+'　'+official.view.honba+' 本场　 ·　 自家 '+fmt(official.view.scores[0])+' 点':'三位本地对手　 ·　 赛后逐手复盘'}</p>
- <div>${btn(action,match?'继续对战　→':'开始半庄　→','strong')}${btn('coach','局内学习','border')}${last?btnBook('open:'+last.id,'复盘上一场'):btn('importFile','导入牌谱')}</div></div></section>
+ <div>${btn(action,match?'继续对战　→':'开始半庄　→','strong')}${btn('coach','局内学习','border')}${btn('extImportOpen','导入外部牌谱','border')}${last?btnBook('open:'+last.id,'复盘上一场'):btn('importFile','导入牌谱')}</div></div></section>
  <section class="homeGrid"><div class="lifeBox"><div class="lifeHdr"><h2>我的生涯</h2>${btnBook('page:career','详细统计　→')}</div>
  <div class="statCells">${statCells([['完成半庄',n],['平均顺位',avg(sum,n)],['一位率',ratio(places[0],n)],['和了率',ratio(t.win,t.ky)],['放铳率',ratio(t.deal,t.ky)]])}</div>
  <div class="lifeHdr"><h2>最近对局</h2>${btnBook('page:games','全部牌谱　→')}</div>
- ${rows.slice(-4).reverse().map(g=>`<button class="pastRow" data-do="book:open:${g.id}"><b class="r${g.rank}">${g.rank} 位</b><span>${stamp(g)}</span><span>${fmt(g.points)} 点</span><span>${g.hands} 局</span><span>复盘　›</span></button>`).join('')||'<p>完成第一场后，顺位、点数与复盘入口会显示在这里。</p>'}</div>
+ ${rows.slice(-4).reverse().map(g=>`<button class="pastRow" data-do="book:open:${g.id}"><b class="r${g.rank}">${g.rank} 位</b><span>${stamp(g)}${g.origin!=='queyan'?'<em class="originTag">'+(originLabels[g.origin]||g.origin)+'</em>':''}</span><span>${fmt(g.points)} 点</span><span>${g.hands} 局</span><span>复盘　›</span></button>`).join('')||'<p>完成第一场后，顺位、点数与复盘入口会显示在这里。</p>'}</div>
  <div class="lifeBox"><div class="lifeHdr"><h2>复习计划</h2>${btnBook('page:practice','复习夹　→')}</div>
  <div class="studyLinks">${[['star','已标记'],['todo','待讨论'],['notes','有笔记']].map(([k,v])=>btnBook('jump:'+k,'<b>'+review.filter(r=>k==='notes'?r.note.trim():r[k]).length+'</b>'+v)).join('')}</div>
  <div class="lifeHdr"><div>${modelChoice()}</div>${btnBook('page:trend','成长趋势　→')}</div>
@@ -3596,7 +3617,7 @@ function modelCareer(){
  }).join('')}</tbody></table></div></section>`
 }
 function careerPage(){
- const rows=careerSpan?J.archive.slice(-careerSpan):J.archive
+ const ownAll=J.archive.filter(g=>g.origin==='queyan'),rows=careerSpan?ownAll.slice(-careerSpan):ownAll
  const {n,places,t,pts,sum,best}=lifetime(rows),p=(k,b=t.ky)=>ratio(t[k],b)
  const metrics=[['和了率','win'],['放铳率','deal'],['副露率','call'],['立直率','reach'],['流局率','draw']]
  return `<div class="lifeHdr"><h1>玩家生涯</h1>${prefButtons('span',[[0,'全部'],[20,'近 20 场'],[50,'近 50 场'],[100,'近 100 场']],careerSpan)}</div>
@@ -3628,7 +3649,7 @@ function summarizeGame(raw,entry,manual=false){
  },manual)
  if(manual)return {stats,splits,hot}
  const guided=raw.frames.some(f=>f.inputSource==='manual')?summarizeGame(raw,entry,true):null
- return {...entry,guided,life:tally(raw),at:raw.at||entry.at,rank:end.ranks[0],points:end.scores[0],seat:raw.seat??0,hands:raw.results.length,frames:raw.frames.length,stats,splits,hot,errors:raw.errors?.length||0}
+ return {...entry,origin:raw.origin||'queyan',rule:raw.rule||'tenhou',title:raw.title||'',guided,life:tally(raw),at:raw.at||entry.at,rank:end.ranks[0],points:end.scores[0],seat:raw.seat??0,hands:raw.results.length,frames:raw.frames.length,stats,splits,hot,errors:raw.errors?.length||0}
 }
 function initBookDB(){
  if(!bookDB)bookDB=new Promise(resolve=>{
@@ -3642,7 +3663,7 @@ function initBookDB(){
  return bookDB
 }
 async function cachedSummary(item){
- const key='careerRates5-'+Number(!!J.status.pxr)+'-'+item.source+'-'+item.id+'-'+item.version
+ const key='careerRates6-'+Number(!!J.status.pxr)+'-'+item.source+'-'+item.id+'-'+item.version
  if(bookCache.has(key))return bookCache.get(key)
  const db=await initBookDB()
  let record
@@ -3702,7 +3723,8 @@ async function refreshPxrHistory(epoch){
 function applyScope(){
  const empty=()=>({n:0,hits:0,bad:0,bad5:0,bad10:0,badLoss:0,mean:null,agreement:null})
  const blank={stats:{A:empty(),B:empty(),C:empty(),P:empty()},splits:{A:{},B:{},C:{},P:{}},hot:{A:[],B:[],C:[],P:[]}}
- J.rows=J.manual?J.archive.map(r=>({...r,...(r.guided||blank)})):J.archive
+ const byOrigin=J.origin==='queyan'?J.archive.filter(r=>r.origin==='queyan'):J.origin==='external'?J.archive.filter(r=>r.origin!=='queyan'):J.archive
+ J.rows=J.manual?byOrigin.map(r=>({...r,...(r.guided||blank)})):byOrigin
 }
 function aggregate(rows,b){
  const a={n:0,hits:0,bad:0,bad5:0,bad10:0,sum:0,badLoss:0,credit:0,games:0}
@@ -3826,7 +3848,7 @@ function gamesTable(rows){
  const fields=['对局','起始座位','顺位 / 点数','一致率','首选命中','恶手 / 可判',pxMode()?'5% 恶手率':'每步损失',pxMode()?'10% 恶手率':'恶手损失','']
  return `<div class="gameScroll pane"><div class="tableWide"><div class="gRow gHead">${fields.map(f=>'<span>'+f+'</span>').join('')}</div>${rows.map(g=>{
   const s=g.stats[J.model],pos=load('at-'+g.id,null),refs=refsFor(g)
-  return `<button data-do="book:open:${g.id}" class="gRow" title="${g.id} · ${g.source} · ${g.hands} 局${g.errors?' · 备用动作 '+g.errors+' 次':''}"><span class="when"><i>#${g.no}</i>${stamp(g)}${refs.length?'<small class="gold">★</small>':''}</span><span>${'东南西北'[g.seat]} · ${g.hands} 局</span><span><b class="${g.rank===1?'gold':''}">${g.rank} 位</b>　${fmt(g.points)}</span><b class="mint">${measure(s.agreement,'agreement')}</b><span>${s.n?asPct(s.hits/s.n):'—'}</span><span>${s.n?s.bad+' / '+s.n:'—'}</span><span>${pxMode()?(s.n?asPct(s.bad5/s.n):'—'):measure(s.mean,'mean',false)}</span><span>${s.n?(pxMode()?asPct(s.bad10/s.n):s.badLoss.toFixed(2)):'—'}</span><span>${pos?'续看 '+(pos.idx+1):'复盘'} →</span></button>`
+  return `<button data-do="book:open:${g.id}" class="gRow" title="${g.id} · ${g.source} · ${g.hands} 局${g.errors?' · 备用动作 '+g.errors+' 次':''}"><span class="when"><i>#${g.no}</i>${stamp(g)}${g.origin!=='queyan'?'<em class="originTag">'+(originLabels[g.origin]||g.origin)+'</em>':''}${refs.length?'<small class="gold">★</small>':''}</span><span>${'东南西北'[g.seat]} · ${g.hands} 局</span><span><b class="${g.rank===1?'gold':''}">${g.rank} 位</b>　${fmt(g.points)}</span><b class="mint">${measure(s.agreement,'agreement')}</b><span>${s.n?asPct(s.hits/s.n):'—'}</span><span>${s.n?s.bad+' / '+s.n:'—'}</span><span>${pxMode()?(s.n?asPct(s.bad5/s.n):'—'):measure(s.mean,'mean',false)}</span><span>${s.n?(pxMode()?asPct(s.bad10/s.n):s.badLoss.toFixed(2)):'—'}</span><span>${pos?'续看 '+(pos.idx+1):'复盘'} →</span></button>`
  }).join('')}</div></div>`
 }
 function filteredRows(){
@@ -3842,8 +3864,8 @@ function pageList(rows,draw){
  return draw(rows.slice(start,start+per))+`<div class="pager"><small>共 ${rows.length} 条</small>${limit>1?btnBook('move:-1','上一页')+'<span>'+(J.pageNo+1)+' / '+limit+'</span>'+btnBook('move:1','下一页'):''}</div>`
 }
 function gamesView(){
- return `<div class="bookHead"><div><h1>全部牌谱</h1><p>已完成 ${J.rows.length} 场　·　按本机存档时间排列</p></div>${modelChoice()}</div>
- <div class="row vaultTools">${btn('backup','备份全部牌谱','border')}${btn('importFile','导入 / 恢复','border')}${btn('syncShelf','同步目录','border')}<small id="transferInfo">${studyStatus||'已完成半庄 · 含标记及笔记 · 重复不覆盖'}</small></div>
+ return `<div class="bookHead"><div><h1>全部牌谱</h1><p>已完成 ${J.rows.length} 场　·　按本机存档时间排列</p></div><div class="row">${prefButtons('origin',[['all','全部'],['queyan','仅雀研'],['external','外部牌谱']],J.origin)}${modelChoice()}</div></div>
+ <div class="row vaultTools">${btn('extImportOpen','导入外部牌谱','strong')}${btn('backup','备份全部牌谱','border')}${btn('importFile','导入 / 恢复','border')}${btn('syncShelf','同步目录','border')}<small id="transferInfo">${studyStatus||'已完成半庄 · 含标记及笔记 · 重复不覆盖'}</small></div>
  <div class="line subsection"><input type="search" id="findGame" placeholder="查日期、#场次、编号或个人笔记" value="${escText(J.search)}"><div class="row">${prefButtons('rank',[[0,'全部顺位'],[1,'一位'],[2,'二位'],[3,'三位'],[4,'四位']],J.rank)}
  <select id="sortGames">${Object.entries({new:'最新在前',old:'最早在前',...(pxMode()?{bad5:'5% 恶手率 ↓',bad10:'10% 恶手率 ↓'}:{loss:'平均损失从高到低'}),agreement:'一致率从低到高'}).map(([k,n])=>'<option '+(J.sort===k?'selected':'')+' value="'+k+'">'+n+'</option>').join('')}</select></div></div>
  <div id="gameResults">${pageList(filteredRows(),gamesTable)}</div>
@@ -3875,7 +3897,7 @@ function renderBook(scroll=0){
  const extra=inProgress.filter(r=>!r.done&&r.source!=='Rhythm')
  const banner=[status?'有 '+status+' 场正在生成报告，完成后刷新记录。':'',extra.length?'旧版有 '+extra.length+' 场尚未打完，请从对应版本续打。':'',J.missing.length?J.missing.length+' 份存档读取失败，未纳入统计。':''].filter(Boolean).join(' ')
  const landing=J.page==='home'||J.page==='career'
- const body=J.page==='home'?homePage():J.page==='career'?careerPage():!J.rows.length?'<div class="quiet"><h2>尚无完整半庄</h2><p>打完第一场，所选模型的复盘结果会显示在这里。</p>'+btn('importFile','导入牌谱 / 恢复备份','strong')+btn('syncShelf','同步目录','border')+'<p id="transferInfo"></p></div>':J.page==='games'?gamesView():J.page==='practice'?practiceView():trendView()
+ const body=J.page==='home'?homePage():J.page==='career'?careerPage():!J.rows.length?'<div class="quiet"><h2>尚无完整半庄</h2><p>打完第一场，所选模型的复盘结果会显示在这里。</p>'+btn('extImportOpen','导入外部牌谱','strong')+btn('importFile','导入牌谱 / 恢复备份','border')+btn('syncShelf','同步目录','border')+'<p id="transferInfo"></p></div>':J.page==='games'?gamesView():J.page==='practice'?practiceView():trendView()
  dialog(`<div class="journal ${landing?'lobby':''}" style="--accent:${modelInk[J.model]}"><div class="bookTop"><div class="bookWrap"><select class="langPick" aria-label="Language"></select><div class="brand"><img src="/favicon.ico" width="33" alt="">雀研</div><div class="tabs">${Object.entries(bookTabs).map(([k,n])=>btnBook('page:'+k,n,J.page===k)).join('')}</div><div class="flex"></div>${landing?'':btnBook('scope',J.manual?'✓ 仅手动':'仅手动',J.manual)}${btnBook('reload','刷新')}${needReturn?btn('close',playingReview?'返回复盘':match?'返回牌桌':'返回结算','border'):''}${J.page==='home'?'':match?(playingReview?btn('returnGame','继续对战','strong'):''):btn('new','新半庄 →','strong')}</div></div>
  <div class="bookWrap mainBook">${reviewPicks(true)}${banner?'<p class="gold">'+banner+'</p>':''}${J.manual&&!landing?'<div class="sourceNote">仅统计有手动记录的判断。'+J.archive.filter(g=>g.guided).length+' / '+J.archive.length+' 场有手动记录，自动动作及来源未知的旧谱不计入。单场复盘仍展示全部步骤。'+btnBook('scope','恢复全部')+'</div>':''}${body}</div></div>`)
  pop.classList.add('book');pop.scrollTop=scroll
@@ -3921,6 +3943,7 @@ async function bookCommand(command){
  if(k==='span'){careerSpan=+v;renderBook(pop.scrollTop);return}
  if(k==='jump'){J.page='practice';J.pageNo=0;J.kind=v;J.category='';renderBook(0);return}
  if(k==='scope'){J.manual=!J.manual;applyScope();J.pageNo=0;renderBook(0);return}
+ if(k==='origin'){J.origin=v;applyScope();J.pageNo=0;renderBook(0);return}
  if(k==='reload')return library(J.page)
  if(k==='csv'){bookCSV();return}
  const oldScroll=pop.scrollTop
@@ -4176,6 +4199,83 @@ async function backupGames(one){
   transferMessage('已生成 '+ids.length+' 场完整牌谱，含暗手与个人笔记')
  }catch(e){transferMessage('备份中止 · '+e.message)}
  finally{transferring=false}
+}
+async function exportTenhou6File(id,copyOnly=false){
+ try{
+  const res=await api('export_tenhou6',{id})
+  const text=JSON.stringify(res.data)
+  if(copyOnly){
+   await navigator.clipboard.writeText(text)
+   notify('已复制 Tenhou/6 JSON')
+   return
+  }
+  const el=document.createElement('a')
+  el.download=res.filename||('queyan-'+id+'-tenhou6.json')
+  el.href=URL.createObjectURL(new Blob([text],{type:'application/json'}))
+  el.click()
+  setTimeout(()=>URL.revokeObjectURL(el.href),15000)
+  notify('已导出 Tenhou/6 JSON')
+ }catch(e){notify(e.message||'导出失败')}
+}
+let extState={text:'',preview:null,seat:0,working:false,progress:'',error:''}
+function openExternalImport(){
+ extState={text:'',preview:null,seat:0,working:false,progress:'',error:''}
+ renderExternalDialog()
+}
+function pickExternalFile(){
+ const el=document.createElement('input');el.type='file';el.accept='.json,.mjlog,.xml,.jsonl,.mjai,.txt'
+ el.onchange=async()=>{
+  const f=el.files[0];if(!f)return
+  if(f.size>16777216){extState.error='单场文件过大';renderExternalDialog();return}
+  extState.text=await f.text();extState.error='';extState.preview=null;extState.progress=''
+  await runExternalPreview()
+ }
+ el.click()
+}
+async function runExternalPreview(){
+ const box=$('#extText')
+ if(box)extState.text=box.value
+ if(!extState.text.trim()){extState.error='请先粘贴天凤链接、Tenhou/6 JSON 或选择牌谱文件';renderExternalDialog();return}
+ extState.working=true;extState.error='';extState.progress='';renderExternalDialog()
+ try{
+  const p=await api('ext_preview',{text:extState.text})
+  extState.preview=p;extState.seat=p.defaultSeat||0
+ }catch(e){extState.error=e.message||String(e);extState.preview=null}
+ finally{extState.working=false;renderExternalDialog()}
+}
+async function commitExternalImport(){
+ if(!extState.preview||extState.working)return
+ extState.working=true;extState.error='';extState.progress='正在重放牌谱…';renderExternalDialog()
+ try{
+  let res=await api('ext_import',{token:extState.preview.token,seat:extState.seat})
+  while(res.state==='working'){
+   extState.progress='正在分析 Miai A / B / C（'+res.done+' / '+res.total+' 份小局评估）…'
+   renderExternalDialog()
+   await new Promise(r=>setTimeout(r,600))
+   res=await api('ext_import_status',{job:res.job})
+  }
+  if(res.state==='error')throw Error(res.error||'导入失败')
+  bookCache.clear()
+  pop.close()
+  notify(res.status==='duplicate'?'该视角牌谱已存在，直接打开复盘':'导入完成（'+res.hands+' 局 · '+res.frames+' 步）')
+  await openReport(res.id)
+ }catch(e){extState.working=false;extState.progress='';extState.error=e.message||String(e);renderExternalDialog()}
+}
+function renderExternalDialog(){
+ const p=extState.preview
+ let html='<div class="line"><h2>导入外部牌谱</h2>'+btn('close','×')+'</div>'
+ html+='<p class="topgap">支持天凤链接（<code>tenhou.net/0/?log=...</code> / <code>tenhou.net/6/#json=...</code>）、Tenhou/6 JSON、天凤 <code>.mjlog</code> XML、MJAI JSONL。雀魂牌谱请先通过牌谱屋或导出插件保存为 Tenhou/6 JSON 后上传或粘贴（仅支持四麻）。</p>'
+ html+='<div class="row topgap">'+btn('extPickFile','选择外部牌谱文件','border')+btn('extParse',extState.working&&!p?'正在解析…':'解析预览',p?'border':'strong')+'</div>'
+ html+='<textarea id="extText" class="topgap" placeholder="在此粘贴天凤链接或 Tenhou/6 JSON / MJAI JSONL 内容…">'+escText(extState.text)+'</textarea>'
+ if(extState.error)html+='<p class="bad topgap">'+escText(extState.error)+'</p>'
+ if(extState.progress)html+='<p class="mint topgap">'+escText(extState.progress)+'</p>'
+ if(p){
+  html+='<hr><div class="line"><b>'+escText(p.title||originLabels[p.origin]||p.origin)+'</b><span class="coachTag">'+(originLabels[p.origin]||p.origin)+' · '+(p.rule==='mjsoul'?'雀魂规':'天凤规')+' · '+p.hands+' 局</span></div>'
+  html+='<p class="topgap">选择复盘视角（自家座位）</p><div class="seatGrid">'+[0,1,2,3].map(i=>`<button class="seatCard ${extState.seat===i?'on':''}" data-do="extSeat:${i}"><b>${'东南西北'[i]} · ${escText(p.names[i])}</b><small>${p.ranks[i]} 位 · ${fmt(p.scores[i])} 点</small></button>`).join('')+'</div>'
+  html+='<div class="line topgap"><small class="muted">导入后自动运行 Miai A/B/C 评估（如已装 PxR 则后台补算第 4 轨），不计入雀研对战生涯。</small>'+btn('extCommit',extState.working?'正在四轨分析并导入…':'开始四轨分析并导入','strong')+'</div>'
+ }
+ dialog(html)
+ if(extState.working)pop.querySelectorAll('button').forEach(b=>{if(b.dataset.do!=='close')b.disabled=true})
 }
 function pickRecords(){
  if(transferring)return
@@ -4757,7 +4857,7 @@ function overview(){
   const n=report.frames.filter((f,i)=>f.view.handNo===j&&summaryByRow[i].bad).length
   return '<div class="sumEntry">'+btn('hand:'+j,s.round+' '+s.honba+' 本场 <small>'+(s.events.map(e=>e.type==='hora'?player[e.actor]+(e.actor===e.target?' 自摸':' 荣和'):'流局').join(' / '))+'</small><span class="flex"></span>'+(n?'<small class="bad">'+n+' 手</small>':'')+'<b>'+sign(s.scores[0]-s.before[0])+'</b>','item')+btn('handEnd:'+j,'结算','border')+'</div>'
  }).join('')
- dialog('<div class="line"><h2>半庄报告</h2><b class="gold">第 '+end.ranks[0]+' 位　'+fmt(end.scores[0])+' 点</b>'+btn('close','×')+'</div>'+reviewPicks()+scoreTable()+'<div id="pxrSummary">'+pxrInfo(true)+'</div>'+'<div class="line">'+btn('first:all','从头看','border')+(bad?btn('first:bad','看恶手 · '+bad+' 手','strong'):'')+(!live||live.done?btn('new','再来一场','border'):btn('play','继续对战','border'))+'</div><div class="line topgap">'+btn('past','查看成长记录 ↗','border')+btn('archive','全部牌谱','border')+'</div><details><summary>评分说明与导出</summary><p>一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。</p>'+btn('export','导出复盘','border')+'</details>'+ (report.errors?.length?'<p class="bad">对手备用动作 '+report.errors.length+' 次</p>':'')+'<hr>'+buttons)
+ dialog('<div class="line"><h2>半庄报告</h2><b class="gold">第 '+end.ranks[0]+' 位　'+fmt(end.scores[0])+' 点</b>'+btn('close','×')+'</div>'+reviewPicks()+scoreTable()+'<div id="pxrSummary">'+pxrInfo(true)+'</div>'+'<div class="line">'+btn('first:all','从头看','border')+(bad?btn('first:bad','看恶手 · '+bad+' 手','strong'):'')+(!live||live.done?btn('new','再来一场','border'):btn('play','继续对战','border'))+'</div><div class="line topgap">'+btn('past','查看成长记录 ↗','border')+btn('archive','全部牌谱','border')+'</div><details><summary>评分说明与导出</summary><p>一致率按实打概率 ÷ 首选概率逐步平均。并列首选都算命中。实打概率低于 1% 判恶手。立直与立直切牌分步判，强制、受阻和缺数据的步骤不计。上方按钮按任一模型判恶手合并，按手定位。pt 为各模型估计，舍入可能与官方略有差异。</p><div class="row">'+btn('export','导出复盘','border')+(report.id==='sample'?'':btn('exportT6','导出天凤6 JSON','border')+btn('copyT6','复制天凤6 JSON','border'))+'</div></details>'+ (report.errors?.length?'<p class="bad">对手备用动作 '+report.errors.length+' 次</p>':'')+'<hr>'+buttons)
 }
 const filterLabels={all:'全部',bad:'恶手',star:'标记',todo:'讨论'}
 function remember(){
@@ -4939,7 +5039,7 @@ function renderReport(){
   html+=reviewPicks()+waitsPanel(f)
   html+='<div id="pxrGrid">'+grid()+'</div>'+'<p class="tiny topgap">'+(riView?'立直后的条件分布。':hasRi?'立直概率合并宣言切牌。':'')+(reportModels()==='P'?'':V.options.none?' 点候选看损失。':' 点手牌或候选对比损失。')+(f.skip?' 被截断的响应不作判定。':'')+'</p>'
  }
- html+='<hr><div class="line">'+btn('star',star.has(id)?'★ 已标记':'☆ 标记',star.has(id)?'on':'border')+btn('todo',todo.has(id)?'已加入讨论':'加入讨论',todo.has(id)?'on':'border')+btn('export','讨论包','border')+(report.id==='sample'?'':btn('singleExport','存牌谱','border'))+'</div><textarea id="note" class="topgap" placeholder="记录当时的判断，或写下想复核的问题…"></textarea>'
+ html+='<hr><div class="line">'+btn('star',star.has(id)?'★ 已标记':'☆ 标记',star.has(id)?'on':'border')+btn('todo',todo.has(id)?'已加入讨论':'加入讨论',todo.has(id)?'on':'border')+btn('export','讨论包','border')+(report.id==='sample'?'':btn('singleExport','存牌谱','border')+btn('exportT6','天凤6 JSON','border'))+'</div><textarea id="note" class="topgap" placeholder="记录当时的判断，或写下想复核的问题…"></textarea>'
  html+='<p class="keys">滚轮 / ← → 翻步　↑ ↓ 换局　Shift + ← → 看前后文　Esc 返回　F 标记</p>'
  const scroll=aside.scrollTop;if(bookOrigin)html='<div class="backline">'+btn('resumeBook','← 返回'+bookOrigin,'border')+(queueItem?btn('queueNext','下一题 →','border'):'')+'</div>'+html
  aside.innerHTML=html;aside.scrollTop=scroll

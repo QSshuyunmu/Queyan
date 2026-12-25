@@ -24,7 +24,7 @@ def unpack(q):
   d=json.loads(text)
  else:d=q['game']
  require(isinstance(d,dict))
- r={k:d[k] for k in ('id','seat','decks','events','results','frames','errors','at') if k in d}
+ r={k:d[k] for k in ('id','seat','decks','events','results','frames','errors','at','origin','rule','title','bots') if k in d}
  for f in r['frames']:
   for field in ('line','peek'):f.pop(field,None)
  checked(r)
@@ -53,7 +53,7 @@ def validate(r):
     if k in x:require(x[k] in range(4))
   d,_=build_wall(h,r.get('decks',{}).get(str(j)))
   require(all(type(x) is int for x in d))
-  e,_=replay(h,d)
+  e,_=replay(h,d,rule=r.get('rule','tenhou'))
   terms=[x for x in h if x['type'] in ('hora','ryukyoku')]
   require(len(terms)==len(res['events']) and e.done())
   for i,x in enumerate(terms):require(rot(x['deltas'])==res['events'][i]['deltas'])

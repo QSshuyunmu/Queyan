@@ -38,8 +38,9 @@ def build_wall(events,complete=None):
  random.Random(json.dumps(known)).shuffle(spare)
  return [spare.pop() if i is None else i for i in deck],known
 
-def single(h,deck):
- e=RiichiEnv(game_mode=GameType.YON_IKKYOKU,rule=GameRule.default_tenhou(),seed=1)
+def single(h,deck,rule='tenhou'):
+ r=GameRule.default_mjsoul() if rule=='mjsoul' else GameRule.default_tenhou()
+ e=RiichiEnv(game_mode=GameType.YON_IKKYOKU,rule=r,seed=1)
  e.reset(oya=h['oya'],wall=deck,round_wind='ESWN'.index(h['bakaze']),scores=h['scores'],honba=h['honba'],kyotaku=h['kyotaku'])
  return e
 
@@ -64,8 +65,8 @@ def act(e,events,n):
   if len(steps)==2:later[i]=steps[1]
  return [batch,later] if later else [batch]
 
-def replay(events,deck,at=None,audit=None):
- e=single(events[0],deck);acts=[]
+def replay(events,deck,at=None,audit=None,rule='tenhou'):
+ e=single(events[0],deck,rule=rule);acts=[]
  n=len(e.mjai_log)
  while not e.done() and (at is None or n<at):
   if audit:audit(e,n)
@@ -161,7 +162,7 @@ def enrich(raw):
    result=raw['results'][j]
    rows={f['at']:f for f in raw['frames'] if f['view']['handNo']==j}
    audit=WaitAudit(h,seat,rows)
-   e,_=replay(h,deck,audit=audit)
+   e,_=replay(h,deck,audit=audit,rule=raw.get('rule','tenhou'))
    if 'deposits' not in result or any((v['type']=='hora' and 'pao' not in v) or (v.get('reason')=='nagashimangan' and 'winners' not in v) for v in result['events']):
     public_end(result,[{'type':'start_game'}]+h,seat,e)
   except Exception as exc:
@@ -174,7 +175,7 @@ def position(raw,idx):
  frame=raw['frames'][idx];v=frame['view'];j=v['handNo']
  h=sections(raw['events'])[j];seat=raw.get('seat',0)
  deck,known=build_wall(h,(raw.get('decks') or {}).get(str(j)))
- e,acts=replay(h,deck,frame['at'])
+ e,acts=replay(h,deck,frame['at'],rule=raw.get('rule','tenhou'))
  if seat not in e.active_players or set(legal(e,seat))!=set(v['options']) or sorted(map(tile,e.hands[seat]))!=sorted(v['cards']):raise ValueError('局面未对齐，禁止从这里分支')
  return e,acts,deck,seat,None not in known
 
@@ -302,7 +303,7 @@ def timeline(raw,j):
   for who in engine.active_players:
    if any(x.action_type==ActionType.RON for x in engine._get_legal_actions(who)):
     passed.setdefault(n+1,[]).append((rel(who),engine.riichi_declared[who],h[n-2].get('pai')))
- replay(h,build_wall(h,(raw.get('decks') or {}).get(str(j)))[0],audit=capture)
+ replay(h,build_wall(h,(raw.get('decks') or {}).get(str(j)))[0],audit=capture,rule=raw.get('rule','tenhou'))
  for f in out:
   a=f['action'];s=a.get('actor')
   for who,locked,k in passed.get(f['at'],[]):misses[who]=dict(kind='reach' if locked else 'temp',tile=k)
