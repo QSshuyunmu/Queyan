@@ -2872,9 +2872,9 @@ function paintTable(v,defer=false){
     const p=pieces[start+k];p.seat=s;p.ix=k+first
     const recent=V.last===s&&k+first===row.length-1
     if(t[2]&&typeof t[2]==='object'){
-     p.drop=t[2];p.lit=t[2].ts?-2:0
+     p.drop=t[2];p.lit=t[2].ts===true?-2:0
      if(t[2].called)p.a=-.42
-     if(recent){p.lift=2;p.lit=t[2].ts?-2.5:.63}
+     if(recent){p.lift=2;p.lit=t[2].ts===true?-2.5:.63}
     }else if(recent){p.lit=-.98;p.lift=1.25}
    })
   }
@@ -3012,7 +3012,7 @@ function pollRender(){
  if(lastMove&&!moving){
   const e=lastMove;lastMove=null;checkDial(e.clientX,e.clientY)
   const i=diffVisible?-1:hitHand(e,true);riverFocus(pieces[i]);focusWall(openWall&&canReveal()?pieces[i]?.wallIndex:-1);if(i!==hover){hover=i;dirty=true}
-  renderer.domElement.style.cursor=i>=0&&(pieces[i].drop||pieces[i].role==='hand'&&(canSelect(pieces[i].i)||playingReview&&!blind&&compareKey(pieces[i].i)))?'pointer':'default'
+  renderer.domElement.style.cursor=i>=0&&((pieces[i].drop&&!pieces[i].drop.live)||pieces[i].role==='hand'&&(canSelect(pieces[i].i)||playingReview&&!blind&&compareKey(pieces[i].i)))?'pointer':'default'
  }
  if(dirty&&!moving)draw()
  if(lastMove||dirty)requestRender()
@@ -3060,7 +3060,7 @@ function bindTable(){
    beginPress(e);return
   }
   firstTap=null
-  if(pieces[i]?.drop){seekDrop(pieces[i].drop);return}if(pieces[i]?.role!=='hand')i=-1;if(i>=0&&playingReview&&!blind){
+  if(pieces[i]?.drop&&!pieces[i].drop.live){seekDrop(pieces[i].drop);return}if(pieces[i]?.role!=='hand')i=-1;if(i>=0&&playingReview&&!blind){
   const k=compareKey(pieces[i].i)
   if(k)reviewCmd('compare',k)
   return
@@ -3546,6 +3546,7 @@ function renderCoachPanel(){
  const presetSel='<select id="coachBots" aria-label="对手阵容">'+botPresets.map(([k,n])=>'<option value="'+k+'"'+((live?.bots||settings.bots)===k?' selected':'')+'>'+n+'</option>').join('')+'</select>'
  let html='<div class="line"><h2>局内学习</h2><span class="coachTag">不保存 · 不计生涯</span>'+btn('play','退出学习','border')+'</div>'
  html+='<div class="coachBar">'+presetSel+btn('coachNew','重开学习局','border')+'</div>'
+ html+=coachRiverTools()
  html+=coachFeedbackHtml()
  html+=reviewPicks(false,true)
  if(v)html+='<div class="line topgap"><b>'+v.round+'　'+v.honba+' 本场 · 第 '+v.turn+' 巡</b><span class="'+(live?.waiting?'mint':'muted')+'">'+(live?.summary?'本局结算':live?.waiting?'轮到你了':'等待中')+'</span></div>'
@@ -3576,6 +3577,7 @@ async function enterCoach(forceNew=false){
   coachPxrEnabled=!!res.pxr
   live=res.game
   syncPlayers(live.names)
+  syncCoachTrace(live)
   settings.auto=false;paused=false;compared='';coachRiView=false;coachShowAll=false;coachPxr={state:coachPxrEnabled?'pending':'off'};++coachPxrTicket
   pop.close();history.replaceState(null,'',location.pathname)
   busy=false;setMode(false,true);drawLive()
@@ -3586,6 +3588,7 @@ function drawLive(){
  if(live){
   syncPlayers(live.names)
   if(!playingReview)$('#identity').textContent=(coachMode?'局内学习　·　':'雀研　·　')+'Miai 2612　'+lineupText()
+  if(coachMode)syncCoachTrace(live)
   paintTable(live.view);renderTools();renderActions()
   if(coachMode){
    coachRiView=false;coachShowAll=false;compared=''
@@ -3689,6 +3692,7 @@ async function step(k,automatic=false){
    ahead={id,seq,value:api(stepApi,{id,seq,key:null}).catch(error=>({error}))}
   }
   if(!live.summary){
+   if(coachMode)recordCoachMotion(before,live.view,live.motion||[])
    const unspent=await cadence(live.motion||[],fromHuman)
    const render=transition(before,live.view,live.motion||[],chosenIndex)
    if(!document.hidden){
@@ -4602,9 +4606,49 @@ function reviewRiver(v){
 
  return r.map(row=>row.map(d=>[d.tile,d.reach,d]))
 }
+let coachTrace={id:'',handNo:-1,rows:[[],[],[],[]],pending:new Set(),waiting:{},liveLens:[0,0,0,0]}
+function syncCoachTrace(g){
+ const v=g?.view
+ if(!g||!v)return
+ if(coachTrace.id===g.id&&coachTrace.handNo===v.handNo)return
+ coachTrace={
+  id:g.id,handNo:v.handNo,
+  rows:v.rivers.map((row,s)=>row.map((t,k)=>({s,n:k+1,tile:t[0],ts:null,reach:!!t[1],live:true}))),
+  pending:new Set(),waiting:{},
+  liveLens:v.rivers.map(r=>r.length)
+ }
+}
+function recordCoachMotion(before,after,motion){
+ if(!live||!after)return
+ if(coachTrace.id!==live.id||coachTrace.handNo!==after.handNo){syncCoachTrace(live);return}
+ for(const a of motion){
+  const t=a.type,s=a.actor
+  if(t==='reach'){coachTrace.pending.add(s);continue}
+  if(t==='dahai'){
+   const last=after.rivers[s]?.at(-1)
+   if(last&&after.rivers[s].length>coachTrace.liveLens[s]){
+    const d={s,n:coachTrace.rows[s].length+1,tile:last[0],ts:!!a.tsumogiri,reach:coachTrace.pending.delete(s)||!!last[1],live:true}
+    coachTrace.rows[s].push(d)
+    if(coachTrace.waiting[s]){const b=coachTrace.waiting[s];b.after=d;d.before=b;delete coachTrace.waiting[s]}
+   }
+  }else if(['chi','pon','daiminkan'].includes(t)){
+   const b=coachTrace.rows[a.target]?.at(-1)
+   if(b&&!b.called){b.called={s,t};coachTrace.waiting[s]=b}
+  }
+ }
+ coachTrace.liveLens=after.rivers.map(r=>r.length)
+}
+function coachRiver(v){
+ if(!coachMode||playingReview||settings.trace===false||!live||coachTrace.id!==live.id||coachTrace.handNo!==v.handNo)return null
+ return coachTrace.rows.map(row=>row.map(d=>[d.tile,d.reach,d]))
+}
+function coachRiverTools(){
+ return '<div class="legend topgap">'+btn('trace',settings.trace===false?'实战牌河':'复盘牌河','border')+(settings.trace===false?'按实战收走被鸣牌':'亮 手切　<span>暗 摸切</span>　<em>半透 被鸣</em>')+'</div>'
+}
 function describeDrop(d){
  const short=a=>chair(a.s)+' 第'+a.n+'打 '+zname(a.tile)
- const out=[short(d)+(d.reach?' · 立直':'')+(d.ts?' · 摸切':' · 手切')]
+ const cutText=d.ts===true?' · 摸切':d.ts===false?' · 手切':''
+ const out=[short(d)+(d.reach?' · 立直':'')+cutText]
  if(d.before)out.push('此前'+label(d.before.called.t)+'了 '+short(d.before))
  if(d.called)out.push(chair(d.called.s)+' '+label(d.called.t)+(d.after?' → 打 '+zname(d.after.tile):''))
  return out.join('　')
@@ -4624,15 +4668,16 @@ function riverFocus(p){
   dot.textContent=x===d.before?'被鸣':x===d.after?'鸣后打':d.called?'被'+label(d.called.t):'鸣后打'
   layer.append(dot)
  }
- tip.textContent=describeDrop(d)+'　· 点击定位'
+ tip.textContent=describeDrop(d)+(d.live?'':'　· 点击定位')
  tip.hidden=false
 }
 async function seekDrop(d){
+ if(d?.live)return
  if(!reel)await startFilm()
  if(reel)showFilm(d.loc-2)
 }
 function tracedRows(v){
- const r=reviewRiver(v)
+ const r=reviewRiver(v)||coachRiver(v)
  return r||v.rivers
 }
 function riverTools(){
@@ -5274,14 +5319,16 @@ async function handCommand(id,val){
  if(id==='exitTrain'||id==='retrain'){await exitTrain(id==='retrain');return true}
  if(spar&&['play','review','past','new','mark','archive','continue','analyze','resumeBook','queueNext'].includes(id)){notify('请先返回复盘');return true}
  if(id==='lastEnd'&&live?.prev&&!busy){finalView(live.prev,'review');return true}
- if(!playingReview||blind)return false
- if(id==='dropAt'){await seekDrop({loc:+val});return true}
- if(id==='trace'){
+ if(id==='trace'&&(coachMode||playingReview&&!blind)){
   settings.trace=settings.trace===false
   save('options',settings)
-  if(reel)showFilm(reel.n);else{paintTable(V);renderReport()}
+  if(coachMode&&!playingReview){paintTable(V);renderCoachPanel()}
+  else if(reel)showFilm(reel.n)
+  else{paintTable(V);renderReport()}
   return true
  }
+ if(!playingReview||blind)return false
+ if(id==='dropAt'){await seekDrop({loc:+val});return true}
  if(id==='eye'){
   if(reel)switchSeat(+val)
   else if(+val)await startFilm(undefined,+val)
