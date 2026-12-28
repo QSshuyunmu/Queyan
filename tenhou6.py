@@ -1,104 +1,220 @@
 """Bidirectional Tenhou/6 JSON, Tenhou XML (.mjlog), and MJAI converter + external log importer.
 
 Supports:
-  - Export Queyan archived match JSON -> standard Tenhou/6 JSON
+  - Export Queyan archived match JSON -> standard Tenhou/6 JSON (and tenhou.net/6/#json=... URL)
   - Parse external 4-player logs: Tenhou/6 JSON, Tenhou/6 URL, Tenhou XML (.mjlog / URL), MJAI JSONL
   - Preview 4 seats & scores, then replay through RiichiEnv and evaluate with Miai A/B/C (+ background PxR)
 """
 import gzip
 import hashlib
+import io
 import json
 import re
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+import zlib
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 
 from core import ActionType, GameRule, GameType, RiichiEnv, analyze, fmtRound, key, legal, pool, tile as tid_to_mjai, visible
 
 MJAI_HONORS = "ESWNPFC"
+ALLOWED_TENHOU_HOSTS = frozenset({"tenhou.net", "www.tenhou.net", "log.tenhou.net"})
+MAX_FETCH_BYTES = 16 * 1024 * 1024
+MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024
+_PREVIEW_TTL = 1800.0
+_PREVIEW_MAX = 16
+_JOB_TTL = 600.0
+_JOB_MAX = 32
+
+_VALID_MJAI_TILES = frozenset(
+    [f"{n}{s}" for s in "mps" for n in range(1, 10)]
+    + ["5mr", "5pr", "5sr"]
+    + list(MJAI_HONORS)
+)
+
+
+def _sanitize_text(val, max_len=128, default=""):
+    if val is None:
+        return default
+    s = str(val).replace("\x00", "")
+    s = re.sub(r"[\r\n\t]+", " ", s).strip()
+    if len(s) > max_len:
+        s = s[:max_len].rstrip()
+    return s if s else default
+
+
+def _normalize_mjai_tile(t):
+    """Normalize canonical MJAI or MPSZ tile string to canonical MJAI."""
+    if not isinstance(t, str) or not t:
+        raise ValueError(f"无效牌面: {t!r}")
+    if t == "?":
+        raise ValueError("牌谱包含隐藏牌面 '?'，仅支持完整四家明牌牌谱")
+    if t in _VALID_MJAI_TILES:
+        return t
+    if t == "0m":
+        return "5mr"
+    if t == "0p":
+        return "5pr"
+    if t == "0s":
+        return "5sr"
+    if len(t) == 2 and t[1] == "z" and "1" <= t[0] <= "7":
+        return MJAI_HONORS[int(t[0]) - 1]
+    raise ValueError(f"无效牌面: {t!r}")
+
 
 # Tenhou/6 tile code <-> MJAI tile string
 def mjai_to_t6(t):
-    if t == "5mr": return 51
-    if t == "5pr": return 52
-    if t == "5sr": return 53
-    if len(t) == 1: return 41 + MJAI_HONORS.index(t)
-    return {"m": 10, "p": 20, "s": 30}[t[1]] + int(t[0])
+    nt = _normalize_mjai_tile(t)
+    if nt == "5mr":
+        return 51
+    if nt == "5pr":
+        return 52
+    if nt == "5sr":
+        return 53
+    if len(nt) == 1:
+        return 41 + MJAI_HONORS.index(nt)
+    return {"m": 10, "p": 20, "s": 30}[nt[1]] + int(nt[0])
+
 
 def t6_to_mjai(code):
-    c = int(code)
-    if c == 51: return "5mr"
-    if c == 52: return "5pr"
-    if c == 53: return "5sr"
-    if 11 <= c <= 19: return f"{c - 10}m"
-    if 21 <= c <= 29: return f"{c - 20}p"
-    if 31 <= c <= 39: return f"{c - 30}s"
-    if 41 <= c <= 47: return MJAI_HONORS[c - 41]
+    if isinstance(code, bool):
+        raise ValueError(f"无效天凤牌码: {code!r}")
+    try:
+        c = int(code)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"无效天凤牌码: {code!r}") from exc
+    if c == 51:
+        return "5mr"
+    if c == 52:
+        return "5pr"
+    if c == 53:
+        return "5sr"
+    if 11 <= c <= 19:
+        return f"{c - 10}m"
+    if 21 <= c <= 29:
+        return f"{c - 20}p"
+    if 31 <= c <= 39:
+        return f"{c - 30}s"
+    if 41 <= c <= 47:
+        return MJAI_HONORS[c - 41]
     raise ValueError(f"无效天凤牌码: {code}")
 
+
+def _parse_t6_tile(val):
+    """Parse a Tenhou/6 tile slot (int 11..53, numeric string, or MPSZ/MJAI string)."""
+    if isinstance(val, bool):
+        raise ValueError(f"无效天凤牌码: {val!r}")
+    if isinstance(val, int):
+        return t6_to_mjai(val)
+    if isinstance(val, str):
+        s = val.strip()
+        if s.isdigit():
+            return t6_to_mjai(int(s))
+        return _normalize_mjai_tile(s)
+    raise ValueError(f"无效天凤牌码: {val!r}")
+
+
 def _t6_sort_key(c):
-    if c == 51: return (15, 0)
-    if c == 52: return (25, 0)
-    if c == 53: return (35, 0)
+    if c == 51:
+        return (15, 0)
+    if c == 52:
+        return (25, 0)
+    if c == 53:
+        return (35, 0)
     return (c, 1)
+
 
 def _format_meld_t6(kind, actor, target, pai, consumed, added=None):
     rel = (target - actor) % 4
     if kind == "chi":
+        if len(consumed) != 2:
+            raise ValueError(f"无效吃牌组成: {consumed!r}")
         cs = sorted((mjai_to_t6(x) for x in consumed), key=_t6_sort_key)
         return f"c{mjai_to_t6(pai)}{cs[0]}{cs[1]}"
     if kind == "pon":
+        if len(consumed) != 2:
+            raise ValueError(f"无效碰牌组成: {consumed!r}")
         cs = sorted((mjai_to_t6(x) for x in consumed), key=_t6_sort_key)
         p = mjai_to_t6(pai)
-        if rel == 3: return f"p{p}{cs[0]}{cs[1]}"
-        if rel == 2: return f"{cs[0]}p{p}{cs[1]}"
-        return f"{cs[0]}{cs[1]}p{p}"
+        if rel == 3:
+            return f"p{p}{cs[0]}{cs[1]}"
+        if rel == 2:
+            return f"{cs[0]}p{p}{cs[1]}"
+        if rel == 1:
+            return f"{cs[0]}{cs[1]}p{p}"
+        raise ValueError(f"无效碰牌相对位置: rel={rel}")
     if kind == "daiminkan":
+        if len(consumed) != 3:
+            raise ValueError(f"无效大明杠组成: {consumed!r}")
         cs = sorted((mjai_to_t6(x) for x in consumed), key=_t6_sort_key)
         p = mjai_to_t6(pai)
-        if rel == 3: return f"m{p}{cs[0]}{cs[1]}{cs[2]}"
-        if rel == 2: return f"{cs[0]}m{p}{cs[1]}{cs[2]}"
-        return f"{cs[0]}{cs[1]}{cs[2]}m{p}"
+        if rel == 3:
+            return f"m{p}{cs[0]}{cs[1]}{cs[2]}"
+        if rel == 2:
+            return f"{cs[0]}m{p}{cs[1]}{cs[2]}"
+        if rel == 1:
+            return f"{cs[0]}{cs[1]}{cs[2]}m{p}"
+        raise ValueError(f"无效大明杠相对位置: rel={rel}")
     if kind == "ankan":
+        if len(consumed) != 4:
+            raise ValueError(f"无效暗杠组成: {consumed!r}")
         cs = sorted((mjai_to_t6(x) for x in consumed), key=_t6_sort_key)
         return f"{cs[0]}{cs[1]}{cs[2]}a{cs[3]}"
     if kind == "kakan":
+        if len(consumed) != 2:
+            raise ValueError(f"无效加杠组成: {consumed!r}")
         cs = sorted((mjai_to_t6(x) for x in consumed), key=_t6_sort_key)
         p = mjai_to_t6(pai)
         a = mjai_to_t6(added)
-        if rel == 3: return f"k{a}{p}{cs[0]}{cs[1]}"
-        if rel == 2: return f"{cs[0]}k{a}{p}{cs[1]}"
-        return f"{cs[0]}{cs[1]}k{a}{p}"
+        if rel == 3:
+            return f"k{a}{p}{cs[0]}{cs[1]}"
+        if rel == 2:
+            return f"{cs[0]}k{a}{p}{cs[1]}"
+        if rel == 1:
+            return f"{cs[0]}{cs[1]}k{a}{p}"
+        raise ValueError(f"无效加杠相对位置: rel={rel}")
     raise ValueError(f"Unsupported meld kind: {kind}")
+
 
 RYU_NAMES = {
     "exhaustive_draw": "流局",
     "nagashimangan": "流し満貫",
+    "nagashi_mangan": "流し満貫",
     "kyuushu": "九種九牌",
     "kyushu_kyuhai": "九種九牌",
+    "kyuushu_kyuhai": "九種九牌",
     "four_winds": "四風連打",
     "sufuurenta": "四風連打",
+    "suufon_renda": "四風連打",
     "four_riichis": "四家立直",
     "suucha_riichi": "四家立直",
     "four_kans": "四槓散了",
     "suukansanra": "四槓散了",
+    "suukaikan": "四槓散了",
     "three_rons": "三家和了",
     "sanchaho": "三家和了",
+    "sanchahou": "三家和了",
 }
 RYU_FROM_T6 = {
     "流局": "exhaustive_draw",
+    "荒牌流局": "exhaustive_draw",
+    "途中流局": "exhaustive_draw",
     "全員聴牌": "exhaustive_draw",
     "全員不聴": "exhaustive_draw",
     "流し満貫": "nagashimangan",
     "九種九牌": "kyushu_kyuhai",
-    "四風連打": "four_winds",
-    "四家立直": "four_riichis",
-    "四槓散了": "four_kans",
-    "三家和了": "three_rons",
+    "九種九牌倒牌": "kyushu_kyuhai",
+    "四風連打": "sufuurenta",
+    "四家立直": "suucha_riichi",
+    "四槓散了": "suukansanra",
+    "四開槓": "suukansanra",
+    "三家和": "sanchaho",
+    "三家和了": "sanchaho",
 }
 
 
@@ -106,17 +222,24 @@ def export_tenhou6(raw):
     """Convert a Queyan archived match dict into standard Tenhou/6 JSON."""
     from handlab import sections
 
+    if not isinstance(raw, dict):
+        raise ValueError("无效牌谱数据")
     events = raw.get("events") or []
     results = raw.get("results") or []
     seat = int(raw.get("seat", 0))
+    if seat not in range(4):
+        raise ValueError("无效座位")
     if not events or events[0].get("type") != "start_game":
         raise ValueError("牌谱缺少开局事件")
 
-    names = list(events[0].get("names") or ["自家", "Miai A", "Miai B", "Miai C"])
+    raw_names = list(events[0].get("names") or ["自家", "Miai A", "Miai B", "Miai C"])
+    names = [_sanitize_text(x, 64, f"Player {i + 1}") for i, x in enumerate(raw_names[:4])]
     while len(names) < 4:
         names.append(f"Player {len(names) + 1}")
 
     hands = sections(events)
+    if not hands:
+        raise ValueError("牌谱中未包含任何小局")
     logs = []
     for j, h in enumerate(hands):
         head = h[0]
@@ -160,28 +283,35 @@ def export_tenhou6(raw):
                 mstr = _format_meld_t6(t, a, a, None, ev["consumed"])
                 discards[a].append(mstr)
             elif t == "kakan":
-                base_p = ev["pai"].rstrip("r")
-                matched = next((p for p in pons[a] if p[1].rstrip("r") == base_p), None)
+                base_p = _normalize_mjai_tile(ev["pai"]).rstrip("r")
+                matched = next((p for p in pons[a] if _normalize_mjai_tile(p[1]).rstrip("r") == base_p), None)
                 if matched:
                     tgt, mpai, mcons = matched
                     mstr = _format_meld_t6("kakan", a, tgt, mpai, mcons, added=ev["pai"])
                 else:
-                    mstr = _format_meld_t6("kakan", a, (a + 3) % 4, ev["pai"], [ev["pai"], ev["pai"]], added=ev["pai"])
+                    ev_cons = list(ev.get("consumed") or [])
+                    if len(ev_cons) == 3:
+                        mstr = _format_meld_t6("kakan", a, (a + 3) % 4, ev_cons[0], ev_cons[1:3], added=ev["pai"])
+                    else:
+                        mstr = _format_meld_t6("kakan", a, (a + 3) % 4, base_p, [base_p, base_p], added=ev["pai"])
                 discards[a].append(mstr)
             elif t == "hora":
                 hora_evs.append(ev)
                 if not uras and ev.get("ura_markers"):
-                    uras = [mjai_to_t6(u) for u in ev["ura_markers"]]
+                    uras = [mjai_to_t6(u) for u in ev["ura_markers"] if u]
             elif t == "ryukyoku":
                 ryu_ev = ev
 
         # Match result metadata (viewer-relative in results[j]) -> absolute seats
         res_ev_map = {}
-        if j < len(results):
+        res_ryu = None
+        if j < len(results) and isinstance(results[j], dict):
             for re_ev in results[j].get("events") or []:
                 if re_ev.get("type") == "hora":
                     abs_actor = (int(re_ev["actor"]) + seat) % 4
                     res_ev_map[abs_actor] = re_ev
+                elif re_ev.get("type") == "ryukyoku":
+                    res_ryu = re_ev
 
         outcome = []
         if hora_evs:
@@ -189,15 +319,17 @@ def export_tenhou6(raw):
             for hev in hora_evs:
                 w = int(hev["actor"])
                 tgt = int(hev["target"])
-                deltas = list(hev["deltas"])
+                deltas = [int(x) for x in hev["deltas"]]
                 info = res_ev_map.get(w, {})
                 pao = info.get("pao")
                 pao_abs = (int(pao) + seat) % 4 if pao is not None else w
                 han = info.get("han")
                 fu = info.get("fu")
                 gain = deltas[w]
-                if info.get("yakuman"):
-                    score_txt = f"役満{gain}点"
+                ym = info.get("yakuman")
+                if ym:
+                    ym_n = int(ym) if isinstance(ym, int) and not isinstance(ym, bool) else 1
+                    score_txt = f"{ym_n}倍役満{gain}点" if ym_n > 1 else f"役満{gain}点"
                 elif han and fu:
                     score_txt = f"{fu}符{han}飜{gain}点"
                 else:
@@ -208,9 +340,15 @@ def export_tenhou6(raw):
                 outcome.append(deltas)
                 outcome.append(detail)
         elif ryu_ev:
-            reason_str = RYU_NAMES.get(ryu_ev.get("reason", "exhaustive_draw"), "流局")
+            reason_key = ryu_ev.get("reason", "exhaustive_draw")
+            reason_str = RYU_NAMES.get(reason_key, "流局")
+            deltas = [int(x) for x in (ryu_ev.get("deltas") or [0, 0, 0, 0])]
+            if reason_str == "流局" and not any(deltas) and isinstance(res_ryu, dict) and isinstance(res_ryu.get("ready"), list):
+                if len(res_ryu["ready"]) == 4:
+                    reason_str = "全員聴牌"
+                elif len(res_ryu["ready"]) == 0:
+                    reason_str = "全員不聴"
             outcome.append(reason_str)
-            deltas = list(ryu_ev.get("deltas") or [0, 0, 0, 0])
             if any(deltas):
                 outcome.append(deltas)
         else:
@@ -218,7 +356,7 @@ def export_tenhou6(raw):
 
         logs.append([
             [round_no, int(head["honba"]), int(head["kyotaku"])],
-            list(head["scores"]),
+            [int(x) for x in head["scores"]],
             doras,
             uras,
             tehais[0], draws[0], discards[0],
@@ -229,27 +367,50 @@ def export_tenhou6(raw):
         ])
 
     rule_disp = "雀魂南喰赤" if raw.get("rule") == "mjsoul" else "般南喰赤"
+    title_main = _sanitize_text(raw.get("title"), 160) or f"雀研 · Queyan ({raw.get('id', '')})"
+    title_sub = _sanitize_text(raw.get("bots") or raw.get("origin"), 64, "ABC")
     return {
-        "title": [f"雀研 · Queyan ({raw.get('id', '')})", raw.get("bots", "ABC")],
+        "title": [title_main, title_sub],
         "name": names[:4],
         "rule": {"disp": rule_disp, "aka51": 1, "aka52": 1, "aka53": 1},
         "log": logs,
     }
 
 
+to_tenhou6 = export_tenhou6
+
+
+def export_tenhou6_url(raw):
+    """Build a direct https://tenhou.net/6/#json=... viewer URL for a match."""
+    payload = json.dumps(export_tenhou6(raw), ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return "https://tenhou.net/6/#json=" + urllib.parse.quote(payload, safe="")
+
+
 def _parse_t6_meld_str(s):
     """Parse a Tenhou/6 meld string into (kind, called_tile, all_tiles, rel_hint)."""
-    m = re.search(r"[cpmka]", s)
-    if not m:
+    if not isinstance(s, str) or not s:
+        raise ValueError(f"无法解析天凤鸣牌编码: {s!r}")
+    if "f" in s:
+        raise ValueError("暂仅支持四人麻将，不支持三麻拔北")
+    matches = list(re.finditer(r"[cpmka]", s))
+    if len(matches) != 1:
         raise ValueError(f"无法解析天凤鸣牌编码: {s}")
+    m = matches[0]
     ch = m.group(0)
     idx = m.start()
-    before = [int(s[i:i + 2]) for i in range(0, idx, 2)]
-    after = [int(s[i:i + 2]) for i in range(idx + 1, len(s), 2)]
-    if not after:
-        raise ValueError(f"天凤鸣牌编码缺少牌号: {s}")
+    left = s[:idx]
+    right = s[idx + 1:]
+    if not right or len(left) % 2 != 0 or len(right) % 2 != 0:
+        raise ValueError(f"天凤鸣牌编码格式无效: {s}")
+    if (left and not left.isdigit()) or not right.isdigit():
+        raise ValueError(f"天凤鸣牌编码包含非法字符: {s}")
+    before = [int(left[i:i + 2]) for i in range(0, len(left), 2)]
+    after = [int(right[i:i + 2]) for i in range(0, len(right), 2)]
     called = t6_to_mjai(after[0])
     all_tiles = [t6_to_mjai(c) for c in (before + after)]
+    expected_len = 3 if ch in ("c", "p") else 4
+    if len(all_tiles) != expected_len:
+        raise ValueError(f"天凤鸣牌张数异常: {s}")
     consumed = list(all_tiles)
     if ch in ("c", "p", "m"):
         consumed.remove(called)
@@ -269,40 +430,137 @@ def _parse_t6_meld_str(s):
     raise ValueError(f"未知天凤鸣牌类型: {s}")
 
 
+def _unwrap_tenhou6(obj):
+    """Unwrap common Majsoul / API wrapper dicts around Tenhou/6 JSON."""
+    cur = obj
+    for _ in range(3):
+        if not isinstance(cur, dict):
+            break
+        if isinstance(cur.get("log"), list):
+            return cur
+        unwrapped = None
+        for wrapper_key in ("data", "tenhou", "game", "record", "paipu"):
+            cand = cur.get(wrapper_key)
+            if isinstance(cand, dict):
+                unwrapped = cand
+                break
+        if unwrapped is None:
+            break
+        cur = unwrapped
+    return cur
+
+
+def _is_single_t6_round(log_list):
+    """Detect a bare single-hand Tenhou/6 array passed directly as `log`."""
+    return (
+        isinstance(log_list, list)
+        and len(log_list) >= 17
+        and isinstance(log_list[0], list)
+        and len(log_list[0]) >= 3
+        and all(isinstance(x, int) and not isinstance(x, bool) for x in log_list[0][:3])
+        and isinstance(log_list[1], list)
+        and len(log_list[1]) == 4
+        and all(isinstance(x, int) and not isinstance(x, bool) for x in log_list[1])
+        and isinstance(log_list[16], list)
+    )
+
+
 def parse_tenhou6(obj):
     """Parse Tenhou/6 JSON (from Tenhou web or Majsoul exporters) into MJAI events + metadata."""
+    obj = _unwrap_tenhou6(obj)
     if not isinstance(obj, dict) or not isinstance(obj.get("log"), list) or not obj["log"]:
         raise ValueError("不是有效的 Tenhou/6 JSON 牌谱")
-    names = list(obj.get("name") or ["东家", "南家", "西家", "北家"])
-    rule_obj = obj.get("rule") or {}
+
+    raw_log = [obj["log"]] if _is_single_t6_round(obj["log"]) else obj["log"]
+    raw_names = obj.get("name")
+    if raw_names is not None and not isinstance(raw_names, list):
+        raise ValueError("Tenhou/6 牌谱玩家名称格式无效")
+    names_in = list(raw_names or ["东家", "南家", "西家", "北家"])
+    rule_obj = obj.get("rule") if isinstance(obj.get("rule"), dict) else {}
     disp = str(rule_obj.get("disp", ""))
-    if len(names) == 3 or "三" in disp or len(obj["log"][0]) < 17:
-        raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
-    while len(names) < 4:
-        names.append(f"Player {len(names) + 1}")
 
     title_raw = obj.get("title")
-    title = " · ".join(str(x) for x in title_raw if x) if isinstance(title_raw, list) else str(title_raw or "")
+    if isinstance(title_raw, list):
+        title = " · ".join(_sanitize_text(x, 120) for x in title_raw if _sanitize_text(x, 120))
+    else:
+        title = _sanitize_text(title_raw, 200)
     joined_meta = (title + " " + disp + " " + str(obj.get("ref", ""))).lower()
+
+    if (
+        len(names_in) == 3
+        or "三" in disp
+        or "三麻" in title
+        or re.search(r"\b(sanma|3p|3-player)\b", joined_meta)
+    ):
+        raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+
+    first_rnd = raw_log[0]
+    if not isinstance(first_rnd, list) or len(first_rnd) < 17:
+        raise ValueError("暂仅支持四人麻将，不支持三麻牌谱" if isinstance(first_rnd, list) and len(first_rnd) == 14 else "小局字段数不足（仅支持四麻）")
+
+    defaults = ["东家", "南家", "西家", "北家"]
+    names = [_sanitize_text(names_in[i] if i < len(names_in) else "", 64, defaults[i]) for i in range(4)]
+
     is_mjsoul = any(k in joined_meta for k in ("雀魂", "mjsoul", "majsoul", "mahjong soul", "玉の間", "金の間", "王座の間", "jade", "throne"))
     origin = "mjsoul" if is_mjsoul else "tenhou"
     rule = "mjsoul" if is_mjsoul else "tenhou"
 
     events = [{"type": "start_game", "names": names[:4]}]
-    for rnd in obj["log"]:
+    for r_idx, rnd in enumerate(raw_log):
+        if not isinstance(rnd, list):
+            raise ValueError(f"第 {r_idx + 1} 局数据结构无效")
+        if len(rnd) == 14:
+            raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
         if len(rnd) < 17:
-            raise ValueError("小局字段数不足（仅支持四麻）")
-        rno, honba, kyotaku = int(rnd[0][0]), int(rnd[0][1]), int(rnd[0][2])
+            raise ValueError(f"第 {r_idx + 1} 局字段数不足（仅支持四麻）")
+        if not isinstance(rnd[0], list) or len(rnd[0]) < 3:
+            raise ValueError(f"第 {r_idx + 1} 局缺少局次/本场/供托信息")
+        try:
+            rno, honba, kyotaku = int(rnd[0][0]), int(rnd[0][1]), int(rnd[0][2])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"第 {r_idx + 1} 布局次信息格式无效") from exc
+        if rno < 0 or honba < 0 or kyotaku < 0:
+            raise ValueError(f"第 {r_idx + 1} 布局次/本场/供托数值无效")
+        if not isinstance(rnd[1], list):
+            raise ValueError(f"第 {r_idx + 1} 局点数列表格式无效")
+        if len(rnd[1]) == 3:
+            raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+        if len(rnd[1]) != 4:
+            raise ValueError(f"第 {r_idx + 1} 局点数列表长度不是 4")
+        try:
+            scores = [int(x) for x in rnd[1]]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"第 {r_idx + 1} 局点数格式无效") from exc
+        if not isinstance(rnd[2], list) or not rnd[2]:
+            raise ValueError(f"第 {r_idx + 1} 局缺少宝牌指示牌")
+        doras = [_parse_t6_tile(x) for x in rnd[2]]
+        uras = [_parse_t6_tile(x) for x in (rnd[3] or []) if x is not None and x != ""]
+
+        tehais = []
+        for i in range(4):
+            row = rnd[4 + 3 * i]
+            if not isinstance(row, list):
+                raise ValueError(f"第 {r_idx + 1} 局配牌格式无效")
+            if i == 3 and len(row) == 0:
+                raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+            if len(row) != 13:
+                raise ValueError(f"第 {r_idx + 1} 局第 {i + 1} 家配牌张数异常（应为 13 张，实际 {len(row)} 张）")
+            tehais.append([_parse_t6_tile(x) for x in row])
+
+        draws = [list(rnd[5 + 3 * i]) if isinstance(rnd[5 + 3 * i], list) else [] for i in range(4)]
+        discards = [list(rnd[6 + 3 * i]) if isinstance(rnd[6 + 3 * i], list) else [] for i in range(4)]
+        outcome = rnd[16] if isinstance(rnd[16], list) else []
+
+        # Early scan for Sanma nukidora markers ('f...')
+        for seat_i in range(4):
+            for seq in (draws[seat_i], discards[seat_i]):
+                for item in seq:
+                    if isinstance(item, str) and "f" in item:
+                        raise ValueError("暂仅支持四人麻将，不支持三麻拔北")
+
         bakaze = "ESWN"[min(3, rno // 4)]
         kyoku = (rno % 4) + 1
         oya = rno % 4
-        scores = [int(x) for x in rnd[1]]
-        doras = [t6_to_mjai(x) for x in rnd[2]]
-        uras = [t6_to_mjai(x) for x in (rnd[3] or [])]
-        tehais = [[t6_to_mjai(x) for x in rnd[4 + 3 * i]] for i in range(4)]
-        draws = [list(rnd[5 + 3 * i]) for i in range(4)]
-        discards = [list(rnd[6 + 3 * i]) for i in range(4)]
-        outcome = rnd[16] or []
 
         events.append({
             "type": "start_kyoku",
@@ -347,34 +605,40 @@ def parse_tenhou6(obj):
             ev = draws[actor][pos[actor]]
             pos[actor] += 1
 
-            if isinstance(ev, int):
-                pai = t6_to_mjai(ev)
+            is_meld_draw = isinstance(ev, str) and not ev.strip().isdigit() and ev.strip() not in _VALID_MJAI_TILES and ev.strip() not in ("0m", "0p", "0s")
+            if not is_meld_draw:
+                pai = _parse_t6_tile(ev)
                 last_draw[actor] = pai
                 events.append({"type": "tsumo", "actor": actor, "pai": pai})
-            elif isinstance(ev, str):
+            else:
                 flush_riichi()
-                kind, called, consumed, _ = _parse_t6_meld_str(ev)
-                tgt = last_discard[0] if last_discard else (actor + 3) % 4
+                last_draw[actor] = None
+                kind, called, consumed, crel = _parse_t6_meld_str(ev)
+                tgt = last_discard[0] if last_discard else (actor + crel) % 4
                 events.append({"type": kind, "actor": actor, "target": tgt, "pai": called, "consumed": consumed})
                 if kind == "pon":
                     pons[actor].append((called, list(consumed)))
                 if kind == "daiminkan":
-                    if dpos[actor] < len(discards[actor]) and discards[actor][dpos[actor]] == 0:
+                    if dpos[actor] < len(discards[actor]) and discards[actor][dpos[actor]] in (0, "0"):
                         dpos[actor] += 1
+                    flush_dora()
                     pending_kan_dora += 1
                     continue
-            else:
-                raise ValueError(f"无法识别的摸牌事件: {ev!r}")
 
             if dpos[actor] >= len(discards[actor]):
                 break
             dev = discards[actor][dpos[actor]]
             dpos[actor] += 1
 
-            if isinstance(dev, str) and not dev.startswith("r"):
+            if dev in (0, "0"):
+                raise ValueError(f"第 {r_idx + 1} 局出牌栏存在异常占位符 0")
+
+            if isinstance(dev, str) and not dev.startswith("r") and not dev.strip().isdigit() and dev.strip() not in _VALID_MJAI_TILES and dev.strip() not in ("0m", "0p", "0s"):
                 kind, called, all_tiles, _ = _parse_t6_meld_str(dev)
+                last_draw[actor] = None
                 if kind == "ankan":
                     events.append({"type": "ankan", "actor": actor, "consumed": all_tiles})
+                    flush_dora()
                     if dora_i < len(doras):
                         events.append({"type": "dora", "dora_marker": doras[dora_i]})
                         dora_i += 1
@@ -395,15 +659,25 @@ def parse_tenhou6(obj):
                     if added in cons:
                         cons.remove(added)
                     events.append({"type": "kakan", "actor": actor, "pai": added, "consumed": cons[:3]})
+                    flush_dora()
                     pending_kan_dora += 1
                 else:
                     raise ValueError(f"意外的出牌栏鸣牌编码: {dev}")
                 continue
 
             is_ri = isinstance(dev, str) and dev.startswith("r")
-            dcode = int(dev[1:]) if is_ri else int(dev)
-            ts = dcode == 60
-            pai = last_draw[actor] if ts else t6_to_mjai(dcode)
+            raw_d = dev[1:] if is_ri else dev
+            if raw_d == "" or isinstance(raw_d, bool):
+                raise ValueError(f"第 {r_idx + 1} 局无效出牌编码: {dev!r}")
+            if raw_d in (60, "60"):
+                ts = True
+                if last_draw[actor] is None:
+                    raise ValueError(f"第 {r_idx + 1} 局鸣牌后出现非法摸切编码 60")
+                pai = last_draw[actor]
+            else:
+                ts = False
+                pai = _parse_t6_tile(raw_d)
+            last_draw[actor] = None
             flush_dora()
             if is_ri:
                 events.append({"type": "reach", "actor": actor})
@@ -411,15 +685,32 @@ def parse_tenhou6(obj):
             events.append({"type": "dahai", "actor": actor, "pai": pai, "tsumogiri": ts})
             last_discard = (actor, pai)
 
-            # Check if another seat called this discard (in Tenhou/6, only the actual caller has a string next in draws)
-            caller = None
+            # Check if another seat called this discard (match BOTH tile AND relative seat direction).
+            candidates = []
             for off in (1, 2, 3):
                 j = (actor + off) % 4
                 if pos[j] < len(draws[j]) and isinstance(draws[j][pos[j]], str):
-                    ckind, ccalled, _, _ = _parse_t6_meld_str(draws[j][pos[j]])
-                    if ccalled == pai and (ckind != "chi" or j == (actor + 1) % 4):
-                        caller = j
-                        break
+                    nxt_ev = draws[j][pos[j]].strip()
+                    if nxt_ev.isdigit() or nxt_ev in _VALID_MJAI_TILES or nxt_ev in ("0m", "0p", "0s"):
+                        continue
+                    ckind, ccalled, _, crel = _parse_t6_meld_str(nxt_ev)
+                    if ccalled == pai and crel == (actor - j) % 4 and (ckind != "chi" or off == 1):
+                        candidates.append((j, ckind))
+
+            caller = None
+            if len(candidates) == 1:
+                caller = candidates[0][0]
+            elif len(candidates) > 1:
+                chi_seat = next((j for j, ck in candidates if ck == "chi"), None)
+                pon_seat = next((j for j, ck in candidates if ck != "chi"), None)
+                if chi_seat is not None and pon_seat is not None:
+                    if pos[actor] < len(draws[actor]) and isinstance(draws[actor][pos[actor]], str) and not draws[actor][pos[actor]].strip().isdigit():
+                        caller = chi_seat
+                    else:
+                        caller = pon_seat
+                else:
+                    caller = candidates[0][0]
+
             if caller is not None:
                 actor = caller
                 continue
@@ -429,6 +720,12 @@ def parse_tenhou6(obj):
                 break
             flush_riichi()
             actor = nxt
+        else:
+            raise ValueError(f"第 {r_idx + 1} 局动作流超过最大步数限制，牌谱可能损坏")
+
+        # Preserve any revealed kan dora markers in the wall even if hand ended on rinshan/chankan
+        if pending_kan_dora > 0:
+            flush_dora()
 
         # Handle end-of-hand outcome
         tag = str(outcome[0]) if outcome else "流局"
@@ -436,11 +733,19 @@ def parse_tenhou6(obj):
             wins = []
             k = 1
             while k + 1 < len(outcome):
+                if not isinstance(outcome[k], list) or len(outcome[k]) != 4:
+                    raise ValueError(f"第 {r_idx + 1} 局和了点数变动格式无效")
                 deltas = [int(x) for x in outcome[k]]
                 det = outcome[k + 1]
+                if not isinstance(det, list) or len(det) < 2:
+                    raise ValueError(f"第 {r_idx + 1} 局和了详情格式无效")
                 w, tgt = int(det[0]), int(det[1])
+                if w not in range(4) or tgt not in range(4):
+                    raise ValueError(f"第 {r_idx + 1} 局和了座位越界")
                 wins.append((w, tgt, deltas))
                 k += 2
+            if not wins:
+                raise ValueError(f"第 {r_idx + 1} 局缺少和了者信息")
             if pending_riichi is not None and not any(tgt == pending_riichi and w != tgt for w, tgt, _ in wins):
                 flush_riichi()
             if len(wins) >= 3:
@@ -454,16 +759,25 @@ def parse_tenhou6(obj):
                     "ura_markers": uras,
                 })
         else:
-            if pending_riichi is not None:
-                flush_riichi()
             reason = RYU_FROM_T6.get(tag, "exhaustive_draw")
-            deltas = [int(x) for x in outcome[1]] if len(outcome) > 1 and isinstance(outcome[1], list) else [0, 0, 0, 0]
-            events.append({"type": "ryukyoku", "reason": reason, "deltas": deltas})
+            if pending_riichi is not None and reason not in ("sanchaho", "three_rons"):
+                flush_riichi()
+            deltas = [int(x) for x in outcome[1]] if len(outcome) > 1 and isinstance(outcome[1], list) and len(outcome[1]) == 4 else [0, 0, 0, 0]
+            ryu_obj = {"type": "ryukyoku", "reason": reason, "deltas": deltas}
+            if reason == "kyushu_kyuhai":
+                ryu_obj["actor"] = actor
+            events.append(ryu_obj)
 
         events.append({"type": "end_kyoku"})
 
     events.append({"type": "end_game"})
     return dict(events=events, origin=origin, rule=rule, names=names[:4], title=title or "Tenhou/6")
+
+
+def _safe_tid_to_mjai(tid):
+    if not isinstance(tid, int) or not (0 <= tid < 136):
+        raise ValueError(f"天凤 XML 牌号越界: {tid!r}")
+    return tid_to_mjai(tid)
 
 
 def _decode_tenhou_xml_meld(m):
@@ -481,6 +795,8 @@ def _decode_tenhou_xml_meld(m):
             t + 4 * 1 + ((m >> 5) & 3),
             t + 4 * 2 + ((m >> 7) & 3),
         ]
+        if any(x < 0 or x >= 136 for x in h):
+            raise ValueError(f"天凤 XML 吃牌编码越界: {m}")
         called = h[r]
         consumed = [x for i, x in enumerate(h) if i != r]
         return "chi", 3, called, consumed
@@ -492,6 +808,8 @@ def _decode_tenhou_xml_meld(m):
         t //= 3
         t *= 4
         h = [t + i for i in range(4) if i != unused]
+        if any(x < 0 or x >= 136 for x in h):
+            raise ValueError(f"天凤 XML 碰牌编码越界: {m}")
         called = h[r]
         consumed = [x for i, x in enumerate(h) if i != r]
         return "pon", from_rel, called, consumed
@@ -501,6 +819,8 @@ def _decode_tenhou_xml_meld(m):
         t = (m >> 9) & 0x7F
         t //= 3
         t *= 4
+        if t < 0 or t + 3 >= 136:
+            raise ValueError(f"天凤 XML 加杠编码越界: {m}")
         added = t + added_off
         consumed = [t + i for i in range(4) if i != added_off]
         return "kakan", from_rel, added, consumed
@@ -508,6 +828,8 @@ def _decode_tenhou_xml_meld(m):
         raise ValueError("暂仅支持四人麻将，不支持三麻拔北")
     # Ankan or Daiminkan
     hai = (m >> 8) & 0xFF
+    if hai < 0 or hai >= 136:
+        raise ValueError(f"天凤 XML 杠牌编码越界: {m}")
     base = (hai // 4) * 4
     if from_rel == 0:
         return "ankan", 0, None, [base, base + 1, base + 2, base + 3]
@@ -515,50 +837,87 @@ def _decode_tenhou_xml_meld(m):
     return "daiminkan", from_rel, hai, consumed
 
 
+def _parse_int_csv(val, label):
+    if not val:
+        return []
+    try:
+        return [int(x) for x in val.split(",") if x != ""]
+    except ValueError as exc:
+        raise ValueError(f"天凤 XML 属性 {label} 数值无效") from exc
+
+
 def parse_tenhou_xml(xml_text):
     """Parse Tenhou .mjlog XML string into MJAI events + metadata."""
-    root = ET.fromstring(xml_text.strip())
+    cleaned = xml_text.lstrip("\ufeff").strip()
+    try:
+        root = ET.fromstring(cleaned)
+    except ET.ParseError as exc:
+        raise ValueError("天凤 XML (.mjlog) 格式损坏，无法解析") from exc
     if root.tag != "mjloggm":
         raise ValueError("不是有效的天凤 XML (.mjlog) 文件")
     names = ["东家", "南家", "西家", "北家"]
-    events = [{"type": "start_game", "names": names}]
+    events = [{"type": "start_game", "names": list(names)}]
     in_hand = False
+    hand_count = 0
     last_draw = [None] * 4
     last_discard_actor = 0
+    last_tsumo_actor = 0
 
     for el in root:
         tag = el.tag
         if tag == "GO":
-            gtype = int(el.attrib.get("type", "0"))
+            try:
+                gtype = int(el.attrib.get("type", "0"))
+            except ValueError as exc:
+                raise ValueError("天凤 XML GO 属性无效") from exc
             if gtype & 0x10:
                 raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
         elif tag == "UN":
-            if "n0" in el.attrib:
-                for i in range(4):
-                    v = el.attrib.get(f"n{i}", "")
-                    if v:
-                        names[i] = urllib.parse.unquote(v)
+            changed = False
+            for i in range(4):
+                v = el.attrib.get(f"n{i}", "")
+                if v:
+                    names[i] = _sanitize_text(urllib.parse.unquote(v), 64, names[i])
+                    changed = True
+            if changed:
                 events[0]["names"] = list(names)
         elif tag == "INIT":
             if in_hand:
                 events.append({"type": "end_kyoku"})
             in_hand = True
+            hand_count += 1
             last_draw = [None] * 4
-            seed = [int(x) for x in el.attrib["seed"].split(",")]
+            seed = _parse_int_csv(el.attrib.get("seed", ""), "seed")
+            if len(seed) < 6:
+                raise ValueError("天凤 XML INIT 缺少 seed 信息")
             rno, honba, kyotaku, dora_tid = seed[0], seed[1], seed[2], seed[5]
-            scores = [int(x) * 100 for x in el.attrib["ten"].split(",")]
-            oya = int(el.attrib["oya"])
-            tehais = [
-                [tid_to_mjai(int(x)) for x in el.attrib[f"hai{i}"].split(",") if x]
-                for i in range(4)
-            ]
+            ten = _parse_int_csv(el.attrib.get("ten", ""), "ten")
+            if len(ten) == 3:
+                raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+            if len(ten) != 4:
+                raise ValueError("天凤 XML INIT 点数格式无效")
+            scores = [x * 100 for x in ten]
+            try:
+                oya = int(el.attrib["oya"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError("天凤 XML INIT 缺少庄家信息") from exc
+            if oya not in range(4):
+                raise ValueError("天凤 XML INIT 庄家座位越界")
+            if not el.attrib.get("hai3"):
+                raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+            tehais = []
+            for i in range(4):
+                h_tids = _parse_int_csv(el.attrib.get(f"hai{i}", ""), f"hai{i}")
+                if len(h_tids) != 13:
+                    raise ValueError(f"天凤 XML 第 {hand_count} 局第 {i + 1} 家配牌张数异常")
+                tehais.append([_safe_tid_to_mjai(x) for x in h_tids])
             events.append({
                 "type": "start_kyoku",
-                "bakaze": "ESWN"[min(3, rno // 4)],
-                "dora_marker": tid_to_mjai(dora_tid),
-                "kyoku": (rno % 4) + 1,
-                "honba": honba,
-                "kyotaku": kyotaku,
+                "bakaze": "ESWN"[min(3, max(0, rno) // 4)],
+                "dora_marker": _safe_tid_to_mjai(dora_tid),
+                "kyoku": (max(0, rno) % 4) + 1,
+                "honba": max(0, honba),
+                "kyotaku": max(0, kyotaku),
                 "oya": oya,
                 "scores": scores,
                 "tehais": tehais,
@@ -567,50 +926,81 @@ def parse_tenhou_xml(xml_text):
             actor = "TUVW".index(tag[0])
             tid = int(tag[1:])
             last_draw[actor] = tid
-            events.append({"type": "tsumo", "actor": actor, "pai": tid_to_mjai(tid)})
+            last_tsumo_actor = actor
+            events.append({"type": "tsumo", "actor": actor, "pai": _safe_tid_to_mjai(tid)})
         elif len(tag) >= 2 and tag[0] in "DEFG" and tag[1:].isdigit():
             actor = "DEFG".index(tag[0])
             tid = int(tag[1:])
             ts = tid == last_draw[actor]
+            last_draw[actor] = None
             last_discard_actor = actor
-            events.append({"type": "dahai", "actor": actor, "pai": tid_to_mjai(tid), "tsumogiri": ts})
+            events.append({"type": "dahai", "actor": actor, "pai": _safe_tid_to_mjai(tid), "tsumogiri": ts})
         elif tag == "REACH":
-            actor = int(el.attrib["who"])
+            try:
+                actor = int(el.attrib["who"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError("天凤 XML REACH 缺少座位信息") from exc
+            if actor not in range(4):
+                raise ValueError("天凤 XML REACH 座位越界")
             step = el.attrib.get("step", "1")
             events.append({"type": "reach" if step == "1" else "reach_accepted", "actor": actor})
         elif tag == "N":
-            actor = int(el.attrib["who"])
-            kind, from_rel, called_tid, consumed_tids = _decode_tenhou_xml_meld(int(el.attrib["m"]))
+            try:
+                actor = int(el.attrib["who"])
+                m_val = int(el.attrib["m"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError("天凤 XML N 鸣牌属性缺失或无效") from exc
+            if actor not in range(4):
+                raise ValueError("天凤 XML N 鸣牌座位越界")
+            last_draw[actor] = None
+            kind, from_rel, called_tid, consumed_tids = _decode_tenhou_xml_meld(m_val)
             if kind == "ankan":
-                events.append({"type": "ankan", "actor": actor, "consumed": [tid_to_mjai(x) for x in consumed_tids]})
+                events.append({"type": "ankan", "actor": actor, "consumed": [_safe_tid_to_mjai(x) for x in consumed_tids]})
             elif kind == "kakan":
-                events.append({"type": "kakan", "actor": actor, "pai": tid_to_mjai(called_tid), "consumed": [tid_to_mjai(x) for x in consumed_tids]})
+                events.append({"type": "kakan", "actor": actor, "pai": _safe_tid_to_mjai(called_tid), "consumed": [_safe_tid_to_mjai(x) for x in consumed_tids]})
             else:
                 tgt = (actor + from_rel) % 4 if from_rel else last_discard_actor
-                events.append({"type": kind, "actor": actor, "target": tgt, "pai": tid_to_mjai(called_tid), "consumed": [tid_to_mjai(x) for x in consumed_tids]})
+                events.append({"type": kind, "actor": actor, "target": tgt, "pai": _safe_tid_to_mjai(called_tid), "consumed": [_safe_tid_to_mjai(x) for x in consumed_tids]})
         elif tag == "DORA":
-            events.append({"type": "dora", "dora_marker": tid_to_mjai(int(el.attrib["hai"]))})
+            try:
+                hai = int(el.attrib["hai"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError("天凤 XML DORA 缺少牌号") from exc
+            events.append({"type": "dora", "dora_marker": _safe_tid_to_mjai(hai)})
         elif tag == "AGARI":
-            who = int(el.attrib["who"])
-            from_who = int(el.attrib["fromWho"])
-            sc = [int(x) * 100 for x in el.attrib["sc"].split(",")]
+            try:
+                who = int(el.attrib["who"])
+                from_who = int(el.attrib["fromWho"])
+            except (KeyError, ValueError) as exc:
+                raise ValueError("天凤 XML AGARI 缺少和了座位信息") from exc
+            if who not in range(4) or from_who not in range(4):
+                raise ValueError("天凤 XML AGARI 座位越界")
+            sc = [x * 100 for x in _parse_int_csv(el.attrib.get("sc", ""), "sc")]
+            if len(sc) < 8:
+                raise ValueError("天凤 XML AGARI 点数信息不完整")
             deltas = [sc[1], sc[3], sc[5], sc[7]]
-            uras = [tid_to_mjai(int(x)) for x in el.attrib.get("doraHaiUra", "").split(",") if x]
+            uras = [_safe_tid_to_mjai(x) for x in _parse_int_csv(el.attrib.get("doraHaiUra", ""), "doraHaiUra")]
             events.append({"type": "hora", "actor": who, "target": from_who, "deltas": deltas, "ura_markers": uras})
         elif tag == "RYUUKYOKU":
-            sc = [int(x) * 100 for x in el.attrib.get("sc", "0,0,0,0,0,0,0,0").split(",")]
+            sc = [x * 100 for x in _parse_int_csv(el.attrib.get("sc", "0,0,0,0,0,0,0,0"), "sc")]
             deltas = [sc[1], sc[3], sc[5], sc[7]] if len(sc) >= 8 else [0, 0, 0, 0]
             rtype = el.attrib.get("type", "")
             reason_map = {
                 "nm": "nagashimangan",
                 "yao9": "kyushu_kyuhai",
-                "kaze4": "four_winds",
-                "reach4": "four_riichis",
-                "kan4": "four_kans",
-                "ron3": "three_rons",
+                "kaze4": "sufuurenta",
+                "reach4": "suucha_riichi",
+                "kan4": "suukansanra",
+                "ron3": "sanchaho",
             }
-            events.append({"type": "ryukyoku", "reason": reason_map.get(rtype, "exhaustive_draw"), "deltas": deltas})
+            reason = reason_map.get(rtype, "exhaustive_draw")
+            ryu_obj = {"type": "ryukyoku", "reason": reason, "deltas": deltas}
+            if reason == "kyushu_kyuhai":
+                ryu_obj["actor"] = last_tsumo_actor
+            events.append(ryu_obj)
 
+    if hand_count == 0:
+        raise ValueError("天凤 XML 中未包含任何小局")
     if in_hand:
         events.append({"type": "end_kyoku"})
     events.append({"type": "end_game"})
@@ -618,52 +1008,259 @@ def parse_tenhou_xml(xml_text):
 
 
 def parse_mjai_lines(text):
-    """Parse MJAI JSONL or JSON array into normalized MJAI events."""
-    s = text.strip()
-    if s.startswith("["):
-        evs = json.loads(s)
-    else:
-        evs = [json.loads(line) for line in s.splitlines() if line.strip()]
-    if not isinstance(evs, list) or not evs:
+    """Parse MJAI JSONL or JSON array into normalized 4-player MJAI events."""
+    s = text.lstrip("\ufeff").strip()
+    if not s:
         raise ValueError("空的 MJAI 牌谱")
-    if evs[0].get("type") != "start_game":
-        evs.insert(0, {"type": "start_game", "names": ["东家", "南家", "西家", "北家"]})
-    if evs[-1].get("type") != "end_game":
-        evs.append({"type": "end_game"})
-    names = list(evs[0].get("names") or ["东家", "南家", "西家", "北家"])
-    while len(names) < 4:
-        names.append(f"Player {len(names) + 1}")
-    return dict(events=evs, origin="mjai", rule="tenhou", names=names[:4], title="MJAI")
+    if s.startswith("["):
+        try:
+            raw_evs = json.loads(s)
+        except json.JSONDecodeError as exc:
+            raise ValueError("MJAI JSON 数组格式错误") from exc
+    else:
+        raw_evs = []
+        for lineno, line in enumerate(s.splitlines(), 1):
+            ls = line.strip()
+            if not ls:
+                continue
+            try:
+                raw_evs.append(json.loads(ls))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"MJAI 第 {lineno} 行 JSON 格式错误") from exc
+    if not isinstance(raw_evs, list) or not raw_evs:
+        raise ValueError("空的 MJAI 牌谱")
+
+    defaults = ["东家", "南家", "西家", "北家"]
+    names = list(defaults)
+    events = []
+    in_hand = False
+    hand_count = 0
+    consec_horas = 0
+    rule = "tenhou"
+
+    for idx, ev in enumerate(raw_evs):
+        if not isinstance(ev, dict) or not isinstance(ev.get("type"), str):
+            raise ValueError(f"MJAI 第 {idx + 1} 条事件格式无效")
+        t = ev["type"]
+        if t in ("hello", "join", "none"):
+            continue
+        if t in ("nukidora", "kita"):
+            raise ValueError("暂仅支持四人麻将，不支持三麻拔北")
+        if t == "start_game":
+            raw_names = ev.get("names")
+            if isinstance(raw_names, list):
+                if len(raw_names) == 3:
+                    raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+                for i in range(min(4, len(raw_names))):
+                    names[i] = _sanitize_text(raw_names[i], 64, defaults[i])
+            continue
+        if t == "end_game":
+            if in_hand:
+                events.append({"type": "end_kyoku"})
+                in_hand = False
+            continue
+
+        if t == "start_kyoku":
+            if in_hand:
+                events.append({"type": "end_kyoku"})
+            in_hand = True
+            hand_count += 1
+            consec_horas = 0
+            tehais_raw = ev.get("tehais")
+            scores_raw = ev.get("scores")
+            if not isinstance(tehais_raw, list) or not isinstance(scores_raw, list):
+                raise ValueError(f"MJAI 第 {hand_count} 局缺少配牌或点数")
+            if len(tehais_raw) == 3 or len(scores_raw) == 3 or (len(tehais_raw) == 4 and len(tehais_raw[3]) == 0):
+                raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+            if len(tehais_raw) != 4 or len(scores_raw) != 4:
+                raise ValueError(f"MJAI 第 {hand_count} 局座位数不是 4")
+            tehais = []
+            for p_i, row in enumerate(tehais_raw):
+                if not isinstance(row, list) or len(row) != 13:
+                    raise ValueError(f"MJAI 第 {hand_count} 局第 {p_i + 1} 家配牌张数异常")
+                tehais.append([_normalize_mjai_tile(x) for x in row])
+            try:
+                scores = [int(x) for x in scores_raw]
+                kyoku = int(ev["kyoku"])
+                oya = int(ev["oya"])
+                honba = int(ev.get("honba", 0))
+                kyotaku = int(ev.get("kyotaku", ev.get("riichi_sticks", 0)))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"MJAI 第 {hand_count} 局开局字段无效") from exc
+            bakaze = str(ev.get("bakaze", ""))
+            if bakaze not in ("E", "S", "W", "N") or kyoku not in range(1, 5) or oya not in range(4):
+                raise ValueError(f"MJAI 第 {hand_count} 局场风/局次/庄家无效")
+            events.append({
+                "type": "start_kyoku",
+                "bakaze": bakaze,
+                "dora_marker": _normalize_mjai_tile(ev.get("dora_marker")),
+                "kyoku": kyoku,
+                "honba": max(0, honba),
+                "kyotaku": max(0, kyotaku),
+                "oya": oya,
+                "scores": scores,
+                "tehais": tehais,
+            })
+            continue
+
+        if t == "end_kyoku":
+            if in_hand:
+                events.append({"type": "end_kyoku"})
+                in_hand = False
+            consec_horas = 0
+            continue
+
+        # Normalize per-event fields (strip extraneous non-JSON or unknown issues while preserving valid fields)
+        out = dict(ev)
+        for seat_key in ("actor", "target"):
+            if seat_key in out and out[seat_key] is not None:
+                try:
+                    sv = int(out[seat_key])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"MJAI 事件 {t} 座位号无效") from exc
+                if sv not in range(4):
+                    raise ValueError(f"MJAI 事件 {t} 座位号越界: {sv}")
+                out[seat_key] = sv
+        if "pai" in out and out["pai"] is not None:
+            out["pai"] = _normalize_mjai_tile(out["pai"])
+        if "dora_marker" in out and out["dora_marker"] is not None:
+            out["dora_marker"] = _normalize_mjai_tile(out["dora_marker"])
+        if isinstance(out.get("consumed"), list):
+            out["consumed"] = [_normalize_mjai_tile(x) for x in out["consumed"]]
+        if isinstance(out.get("ura_markers"), list):
+            out["ura_markers"] = [_normalize_mjai_tile(x) for x in out["ura_markers"] if x]
+        if isinstance(out.get("deltas"), list):
+            if len(out["deltas"]) == 3:
+                raise ValueError("暂仅支持四人麻将，不支持三麻牌谱")
+            out["deltas"] = [int(x) for x in out["deltas"]]
+
+        if t == "hora":
+            consec_horas += 1
+            if consec_horas >= 3:
+                rule = "mjsoul"
+        else:
+            consec_horas = 0
+
+        events.append(out)
+
+    if hand_count == 0:
+        raise ValueError("MJAI 牌谱中未包含任何小局")
+    if in_hand:
+        events.append({"type": "end_kyoku"})
+
+    full_events = [{"type": "start_game", "names": names[:4]}] + events + [{"type": "end_game"}]
+    return dict(events=full_events, origin="mjai", rule=rule, names=names[:4], title="MJAI")
+
+
+def _validate_tenhou_url_parts(u):
+    if u.scheme not in ("http", "https"):
+        raise ValueError("仅支持 tenhou.net 牌谱链接；不允许访问本地路径或其他协议。")
+    host = (u.hostname or "").lower()
+    if host not in ALLOWED_TENHOU_HOSTS:
+        if any(k in host for k in ("maj-soul", "mahjongsoul", "majsoul")):
+            raise ValueError("暂不支持直接拉取雀魂链接，请先通过牌谱屋或导出工具保存为 Tenhou/6 JSON 后粘贴或上传。")
+        raise ValueError("仅支持 tenhou.net 牌谱链接；雀魂请先导出 Tenhou/6 JSON 后粘贴或上传。")
+    if u.username or u.password or u.port not in (None, 80, 443):
+        raise ValueError("天凤链接包含不支持的端口或认证信息")
+
+
+class _SafeTenhouRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Enforce strict tenhou.net host/scheme allowlist on every HTTP redirect."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        u = urllib.parse.urlparse(resolved)
+        _validate_tenhou_url_parts(u)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def _safe_gzip_decompress(raw_bytes):
+    """Decompress gzip payload with a strict output size cap to prevent gzip bombs."""
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(raw_bytes)) as gz:
+            chunks = []
+            total = 0
+            while True:
+                buf = gz.read(65536)
+                if not buf:
+                    break
+                total += len(buf)
+                if total > MAX_DECOMPRESSED_BYTES:
+                    raise ValueError("压缩牌谱解压后体积过大（超过 32 MB 限制）")
+                chunks.append(buf)
+            return b"".join(chunks)
+    except ValueError:
+        raise
+    except (OSError, EOFError, zlib.error) as exc:
+        raise ValueError("压缩牌谱文件损坏，无法解压") from exc
+
+
+def _extract_seat_hint(qs, frag=""):
+    if qs.get("tw") and qs["tw"][0].isdigit():
+        tw = int(qs["tw"][0])
+        if tw in range(4):
+            return tw
+    if frag:
+        m = re.search(r"(?:^|&)tw=([0-3])(?:&|$)", frag)
+        if m:
+            return int(m.group(1))
+    return None
 
 
 def fetch_tenhou_url(url):
     """Fetch Tenhou log XML or extract embedded tenhou/6 JSON from a Tenhou URL (strict tenhou.net allowlist)."""
     u = urllib.parse.urlparse(url.strip())
-    if u.scheme not in ("http", "https") or u.hostname not in ("tenhou.net", "www.tenhou.net"):
-        raise ValueError("仅支持 tenhou.net 牌谱链接；雀魂请先导出 Tenhou/6 JSON 后粘贴或上传。")
-    # 1. tenhou.net/6/#json=...
-    if u.fragment and "json=" in u.fragment:
-        frag = u.fragment.split("json=", 1)[1]
-        if "&" in frag and not frag.lstrip().startswith("{"):
-            frag = frag.split("&", 1)[0]
-        raw_json = urllib.parse.unquote(frag)
-        return raw_json, None
-    # 2. tenhou.net/0/?log=... (or /3/?log=...)
+    _validate_tenhou_url_parts(u)
     qs = urllib.parse.parse_qs(u.query)
+    default_seat = _extract_seat_hint(qs, u.fragment)
+
+    # 1. tenhou.net/6/#json=... (URL-encoded or raw JSON, with optional &tw= / &ts= params)
+    if u.fragment and "json=" in u.fragment:
+        frag_after = u.fragment.split("json=", 1)[1]
+        cand = frag_after
+        if not cand.lstrip().startswith("{") and "&" in cand:
+            cand = cand.split("&", 1)[0]
+        raw_json = urllib.parse.unquote(cand).strip()
+        # Handle unencoded JSON followed by extra fragment params like {...}&tw=1
+        if raw_json.startswith("{"):
+            try:
+                _, end_idx = json.JSONDecoder().raw_decode(raw_json)
+                trailing = raw_json[end_idx:].lstrip("&")
+                if default_seat is None and trailing:
+                    default_seat = _extract_seat_hint({}, trailing)
+                raw_json = raw_json[:end_idx]
+            except json.JSONDecodeError:
+                pass
+        return raw_json, default_seat
+
+    # 2. tenhou.net/0/?log=... (or /3/?log=..., or direct /0/log/?<id>)
     log_id = (qs.get("log") or [None])[0]
+    if not log_id and u.path.startswith("/0/log") and u.query:
+        bare = u.query.split("&", 1)[0]
+        if re.fullmatch(r"[0-9a-zA-Z_-]{16,80}", bare):
+            log_id = bare
     if not log_id or not re.fullmatch(r"[0-9a-zA-Z_-]{16,80}", log_id):
         raise ValueError("未能从链接中识别天凤 log 编号")
-    default_seat = None
-    if qs.get("tw") and qs["tw"][0].isdigit():
-        tw = int(qs["tw"][0])
-        if tw in range(4):
-            default_seat = tw
+
     fetch_url = f"https://tenhou.net/0/log/?{log_id}"
     req = urllib.request.Request(fetch_url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = resp.read()
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(),
+        _SafeTenhouRedirectHandler(),
+    )
+    try:
+        with opener.open(req, timeout=20) as resp:
+            data = resp.read(MAX_FETCH_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"天凤牌谱拉取失败（HTTP {exc.code}），请检查链接是否有效或已过期") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ValueError("无法连接天凤服务器（网络超时或受限），可改用本地 .mjlog / Tenhou/6 JSON 文件导入") from exc
+
+    if len(data) > MAX_FETCH_BYTES:
+        raise ValueError("天凤牌谱体积超过限制（16 MB）")
     if data[:2] == b"\x1f\x8b":
-        data = gzip.decompress(data)
+        data = _safe_gzip_decompress(data)
     return data.decode("utf-8", errors="replace"), default_seat
 
 
@@ -671,42 +1268,46 @@ def parse_external(text=None, url=None, raw_bytes=None):
     """Auto-detect and parse Tenhou/6 JSON, Tenhou URL/.mjlog XML, or MJAI JSONL."""
     default_seat = 0
     if raw_bytes is not None:
+        if len(raw_bytes) > MAX_FETCH_BYTES:
+            raise ValueError("牌谱文件体积超过限制（16 MB）")
         if raw_bytes[:2] == b"\x1f\x8b":
-            raw_bytes = gzip.decompress(raw_bytes)
+            raw_bytes = _safe_gzip_decompress(raw_bytes)
         text = raw_bytes.decode("utf-8", errors="replace")
 
     if url and (not text or not text.strip()):
         text, tw = fetch_tenhou_url(url)
         if tw is not None:
             default_seat = tw
-    elif text and re.match(r"^https?://(www\.)?tenhou\.net/", text.strip()):
+    elif text and re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", text.strip()):
         text, tw = fetch_tenhou_url(text.strip())
         if tw is not None:
             default_seat = tw
 
     if not text or not text.strip():
         raise ValueError("请粘贴牌谱内容、天凤链接，或选择牌谱文件")
-    s = text.strip()
+    s = text.lstrip("\ufeff").strip()
 
     if s.startswith("<"):
         parsed = parse_tenhou_xml(s)
     elif s.startswith("{"):
-        first_line = s.splitlines()[0].strip()
+        lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+        first_line = lines[0]
         # Distinguish multi-line MJAI JSONL from single JSON object
-        if len(s.splitlines()) > 1 and first_line.endswith("}"):
+        if len(lines) > 1 and first_line.endswith("}"):
             try:
                 first_obj = json.loads(first_line)
-                if "type" in first_obj and "log" not in first_obj:
+                if isinstance(first_obj, dict) and "type" in first_obj and "log" not in first_obj:
                     parsed = parse_mjai_lines(s)
                 else:
-                    parsed = parse_tenhou6(json.loads(s))
+                    parsed = parse_tenhou6(_loads_json_strict(s))
             except json.JSONDecodeError:
-                parsed = parse_tenhou6(json.loads(s))
+                parsed = parse_tenhou6(_loads_json_strict(s))
         else:
-            obj = json.loads(s)
-            if "log" in obj:
-                parsed = parse_tenhou6(obj)
-            elif "type" in obj:
+            obj = _loads_json_strict(s)
+            unwrapped = _unwrap_tenhou6(obj)
+            if isinstance(unwrapped, dict) and "log" in unwrapped:
+                parsed = parse_tenhou6(unwrapped)
+            elif isinstance(obj, dict) and "type" in obj:
                 parsed = parse_mjai_lines(s)
             else:
                 raise ValueError("不支持的 JSON 格式（请使用 Tenhou/6 JSON、天凤 XML 或 MJAI JSONL）")
@@ -719,8 +1320,27 @@ def parse_external(text=None, url=None, raw_bytes=None):
     return parsed
 
 
-# In-memory preview cache for two-step preview -> choose seat -> import
-_PREVIEWS = {}
+def _loads_json_strict(s):
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError as exc:
+        raise ValueError("JSON 牌谱格式错误，请检查内容是否完整") from exc
+
+
+# In-memory preview cache & async import job manager (protected by _STATE_LOCK)
+_STATE_LOCK = threading.Lock()
+_PREVIEWS = {}  # token -> (monotonic_ts, parsed)
+
+
+def _prune_previews_locked(now=None):
+    if now is None:
+        now = time.monotonic()
+    expired = [k for k, (ts, _) in _PREVIEWS.items() if now - ts > _PREVIEW_TTL]
+    for k in expired:
+        _PREVIEWS.pop(k, None)
+    while len(_PREVIEWS) >= _PREVIEW_MAX:
+        oldest = min(_PREVIEWS.items(), key=lambda kv: kv[1][0])[0]
+        _PREVIEWS.pop(oldest, None)
 
 
 def _final_scores_from_events(events):
@@ -730,27 +1350,39 @@ def _final_scores_from_events(events):
     if not hands:
         raise ValueError("牌谱中未包含任何小局")
     last_h = hands[-1]
-    scores = list(last_h[0]["scores"])
+    scores = [int(x) for x in last_h[0]["scores"]]
+    remaining_kyotaku = int(last_h[0].get("kyotaku", 0))
+    had_hora = False
     for ev in last_h[1:]:
-        if ev["type"] == "reach_accepted":
+        t = ev["type"]
+        if t == "reach_accepted":
             scores[ev["actor"]] -= 1000
-        elif ev["type"] in ("hora", "ryukyoku") and ev.get("deltas"):
+            remaining_kyotaku += 1
+        elif t == "hora":
+            had_hora = True
+            if ev.get("deltas"):
+                for i in range(4):
+                    scores[i] += int(ev["deltas"][i])
+        elif t == "ryukyoku" and ev.get("deltas"):
             for i in range(4):
                 scores[i] += int(ev["deltas"][i])
     order = sorted(range(4), key=lambda i: (-scores[i], i))
+    if not had_hora and remaining_kyotaku > 0:
+        scores[order[0]] += remaining_kyotaku * 1000
     ranks = [0] * 4
     for r, i in enumerate(order, 1):
         ranks[i] = r
     return scores, ranks, len(hands)
 
 
-def preview_external(text=None, url=None):
-    parsed = parse_external(text=text, url=url)
+def preview_external(text=None, url=None, raw_bytes=None):
+    parsed = parse_external(text=text, url=url, raw_bytes=raw_bytes)
     scores, ranks, hand_count = _final_scores_from_events(parsed["events"])
-    if len(_PREVIEWS) >= 16:
-        _PREVIEWS.pop(next(iter(_PREVIEWS)))
     token = uuid.uuid4().hex[:16]
-    _PREVIEWS[token] = parsed
+    with _STATE_LOCK:
+        now = time.monotonic()
+        _prune_previews_locked(now)
+        _PREVIEWS[token] = (now, parsed)
     return {
         "token": token,
         "origin": parsed["origin"],
@@ -769,7 +1401,7 @@ def _step_external_hand(h, deck, rule_name):
     from handlab import single
 
     # Keep only player-decision/terminal events; RiichiEnv generates canonical tsumo/dora/reach_accepted.
-    acts = [a for a in h[1:] if a["type"] not in ("tsumo", "dora", "reach_accepted", "end_kyoku")]
+    acts = [a for a in h[1:] if a["type"] not in ("tsumo", "dora", "reach_accepted", "end_kyoku", "end_game")]
     e = single(h[0], deck, rule=rule_name)
     idx = 0
     guard = 0
@@ -847,14 +1479,32 @@ def _step_external_hand(h, deck, rule_name):
     return e
 
 
-def _replay_hand_for_import(h, seat, rule_name):
+def _outcome_matches_hand(env, h):
+    """Check whether RiichiEnv terminal events match the hand's expected hora/sanchaho outcome."""
+    exp_horas = sum(1 for a in h if a.get("type") == "hora")
+    exp_sanchaho = any(a.get("type") == "ryukyoku" and a.get("reason") in ("sanchaho", "three_rons") for a in h)
+    act_horas = sum(1 for a in env.mjai_log if a.get("type") == "hora")
+    act_sanchaho = any(a.get("type") == "ryukyoku" and a.get("reason") in ("sanchaho", "three_rons") for a in env.mjai_log)
+    if exp_sanchaho != act_sanchaho:
+        return False
+    if exp_horas and act_horas != exp_horas:
+        return False
+    return True
+
+
+def _replay_hand_for_import(h, seat, rule_name, is_final=False):
     """Replay one hand through RiichiEnv and extract canonical MJAI, frames, and result."""
     from handlab import blocked, build_wall, public_end, replay
 
     deck, _ = build_wall(h)
-    used_rule = rule_name
+    exp_horas = sum(1 for a in h if a.get("type") == "hora")
+    exp_sanchaho = any(a.get("type") == "ryukyoku" and a.get("reason") in ("sanchaho", "three_rons") for a in h)
+    used_rule = "tenhou" if exp_sanchaho else ("mjsoul" if exp_horas >= 3 else rule_name)
+
     try:
         e = _step_external_hand(h, deck, used_rule)
+        if not _outcome_matches_hand(e, h):
+            raise ValueError("规则终局类型不匹配")
     except Exception:
         alt = "mjsoul" if used_rule == "tenhou" else "tenhou"
         e = _step_external_hand(h, deck, alt)
@@ -889,15 +1539,19 @@ def _replay_hand_for_import(h, seat, rule_name):
         opts = legal(eng, seat)
         if len(opts) == 1 and "none" in opts:
             return
-        # Determine chosen action from canon_h at index n-1
-        seek = next((a for a in canon_h[n - 1:] if a["type"] not in ("dora", "reach_accepted")), None)
-        if not seek:
+        # Determine chosen action from canon_h at or after index n-1
+        seek_pair = next(
+            ((idx_s, a) for idx_s, a in enumerate(canon_h[n - 1:], n - 1) if a["type"] not in ("dora", "reach_accepted")),
+            None,
+        )
+        if not seek_pair:
             return
-        winners = [v["actor"] for v in canon_h[n - 1:] if v["type"] == "hora"] if seek["type"] == "hora" else []
+        seek_idx, seek = seek_pair
+        winners = [v["actor"] for v in canon_h[seek_idx:] if v["type"] == "hora"] if seek["type"] == "hora" else []
         if seat in winners or (seek.get("reason") in ("sanchaho", "three_rons") and "hora" in opts):
             chosen = "hora"
-        elif seek["type"] == "reach" and seek.get("actor") == seat:
-            chosen = key(dict(canon_h[n], type="reach_dahai"))
+        elif seek["type"] == "reach" and seek.get("actor") == seat and seek_idx + 1 < len(canon_h):
+            chosen = key(dict(canon_h[seek_idx + 1], type="reach_dahai"))
         elif seek["type"] == "ryukyoku" and seek.get("reason") in ("kyuushu", "kyushu_kyuhai") and seek.get("actor", seat) == seat and "ryukyoku" in opts:
             chosen = "ryukyoku"
         elif seek.get("actor") == seat and seek["type"] not in ("tsumo", "hora"):
@@ -971,25 +1625,67 @@ def _replay_hand_for_import(h, seat, rule_name):
         events=[ev_rel(a) for a in info],
         handNo=0,
     )
+    if is_final and not any(a["type"] == "hora" for a in canon_h) and e2.riichi_sticks > 0:
+        res["scores"][res["ranks"].index(1)] += int(e2.riichi_sticks) * 1000
     public_end(res, [{"type": "start_game"}] + canon_h, seat, e2)
     return canon_h, frames, res, used_rule
 
 
-_IMPORT_JOBS = {}
+_IMPORT_JOBS = {}  # job_id -> public state dict
+_JOB_META = {}     # job_id -> {"stop": Event, "futures": list, "created_at": float, "finished_at": float | None}
 _IMPORT_POOL = ThreadPoolExecutor(max_workers=4)
+_TERMINAL_STATES = frozenset({"done", "error", "cancelled"})
+
+
+def _prune_jobs_locked(now=None):
+    if now is None:
+        now = time.monotonic()
+    # 1. TTL eviction for finished/failed/cancelled jobs
+    expired = []
+    for jid, st in _IMPORT_JOBS.items():
+        if st.get("state") in _TERMINAL_STATES:
+            meta = _JOB_META.get(jid)
+            fin = meta.get("finished_at") if meta else None
+            if fin is None or now - fin > _JOB_TTL:
+                expired.append(jid)
+    for jid in expired:
+        _IMPORT_JOBS.pop(jid, None)
+        _JOB_META.pop(jid, None)
+
+    # 2. Cap eviction (evict oldest terminal jobs first)
+    if len(_IMPORT_JOBS) >= _JOB_MAX:
+        terminal = [
+            (jid, (_JOB_META.get(jid) or {}).get("finished_at") or (_JOB_META.get(jid) or {}).get("created_at") or 0.0)
+            for jid, st in _IMPORT_JOBS.items()
+            if st.get("state") in _TERMINAL_STATES
+        ]
+        terminal.sort(key=lambda x: x[1])
+        for jid, _ in terminal:
+            if len(_IMPORT_JOBS) < _JOB_MAX:
+                break
+            _IMPORT_JOBS.pop(jid, None)
+            _JOB_META.pop(jid, None)
 
 
 def _prepare_import(token, seat, folder):
     from handlab import sections
 
-    parsed = _PREVIEWS.get(token)
+    with _STATE_LOCK:
+        _prune_previews_locked()
+        entry = _PREVIEWS.get(token)
+        parsed = entry[1] if entry else None
     if not parsed:
         raise ValueError("导入预览已过期，请重新粘贴或选择文件")
-    seat = int(seat)
+    try:
+        seat = int(seat)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("无效座位") from exc
     if seat not in range(4):
         raise ValueError("无效座位")
 
     raw_hands = sections(parsed["events"])
+    if not raw_hands:
+        raise ValueError("牌谱中未包含任何小局")
     all_events = [{"type": "start_game", "names": list(parsed["names"])}]
     all_frames = []
     all_results = []
@@ -997,8 +1693,13 @@ def _prepare_import(token, seat, folder):
     seq_counter = 1
     hand_tasks = []
 
+    last_idx = len(raw_hands) - 1
     for j, h in enumerate(raw_hands):
-        canon_h, h_frames, h_res, used_rule = _replay_hand_for_import(h, seat, parsed["rule"])
+        try:
+            canon_h, h_frames, h_res, used_rule = _replay_hand_for_import(h, seat, parsed["rule"], is_final=(j == last_idx))
+        except Exception as exc:
+            rlabel = fmtRound(h[0]) if h and isinstance(h[0], dict) and "bakaze" in h[0] and "kyoku" in h[0] else f"#{j + 1}"
+            raise ValueError(f"第 {j + 1} 局（{rlabel}）重放失败：{exc}") from exc
         used_rules.add(used_rule)
         h_res["handNo"] = j
         start_idx = len(all_frames)
@@ -1025,39 +1726,90 @@ def _prepare_import(token, seat, folder):
 
 def start_import_external(token, seat, folder, atomic):
     """Replay synchronously (<0.5s), then evaluate Miai A/B/C in background with live progress."""
-    import threading
-
     parsed, seat, mid, final_rule, all_events, all_frames, all_results, hand_tasks = _prepare_import(token, seat, folder)
     dest = folder / f"{mid}.json"
     if dest.exists():
-        _PREVIEWS.pop(token, None)
-        return {"state": "done", "id": mid, "status": "duplicate", "hands": len(all_results), "frames": len(all_frames), "done": len(hand_tasks), "total": len(hand_tasks)}
+        with _STATE_LOCK:
+            _PREVIEWS.pop(token, None)
+            _prune_jobs_locked()
+        return {
+            "state": "done",
+            "id": mid,
+            "status": "duplicate",
+            "hands": len(all_results),
+            "frames": len(all_frames),
+            "done": len(hand_tasks),
+            "total": len(hand_tasks),
+        }
 
-    job_id = uuid.uuid4().hex[:16]
-    state = {
-        "state": "working",
-        "job": job_id,
-        "id": mid,
-        "status": "added",
-        "hands": len(all_results),
-        "frames": len(all_frames),
-        "done": 0,
-        "total": len(hand_tasks),
-        "error": "",
-    }
-    _IMPORT_JOBS[job_id] = state
-    _PREVIEWS.pop(token, None)
+    with _STATE_LOCK:
+        now = time.monotonic()
+        _prune_jobs_locked(now)
+        # If an identical match+seat import is already in progress, attach to it rather than duplicating work
+        for existing in _IMPORT_JOBS.values():
+            if existing.get("id") == mid and existing.get("state") == "working":
+                _PREVIEWS.pop(token, None)
+                return dict(existing)
+
+        job_id = uuid.uuid4().hex[:16]
+        stop = threading.Event()
+        state = {
+            "state": "working",
+            "job": job_id,
+            "id": mid,
+            "status": "added",
+            "hands": len(all_results),
+            "frames": len(all_frames),
+            "done": 0,
+            "total": len(hand_tasks),
+            "error": "",
+        }
+        meta = {"stop": stop, "futures": [], "created_at": now, "finished_at": None}
+        _IMPORT_JOBS[job_id] = state
+        _JOB_META[job_id] = meta
+        _PREVIEWS.pop(token, None)
 
     def worker():
-        stop = threading.Event()
+        futs = {}
         try:
-            from concurrent.futures import as_completed
-            futs = {_IMPORT_POOL.submit(analyze, hist, b, items, seat, stop): b for b, hist, items in hand_tasks}
+            for b, hist, items in hand_tasks:
+                if stop.is_set():
+                    break
+                fut = _IMPORT_POOL.submit(analyze, hist, b, items, seat, stop)
+                futs[fut] = b
+                with _STATE_LOCK:
+                    meta["futures"].append(fut)
+
+            if stop.is_set():
+                for fut in futs:
+                    fut.cancel()
+                with _STATE_LOCK:
+                    state["state"] = "cancelled"
+                    state["error"] = "导入已取消"
+                    meta["finished_at"] = time.monotonic()
+                return
+
             for fut in as_completed(futs):
+                if stop.is_set():
+                    break
                 b = futs[fut]
-                for frame_i, d in fut.result():
+                rows = fut.result()
+                if stop.is_set():
+                    break
+                for frame_i, d in rows:
                     all_frames[frame_i].setdefault("models", {})[b] = d
-                state["done"] += 1
+                with _STATE_LOCK:
+                    state["done"] += 1
+
+            if stop.is_set():
+                for fut in futs:
+                    fut.cancel()
+                with _STATE_LOCK:
+                    state["state"] = "cancelled"
+                    state["error"] = "导入已取消"
+                    meta["finished_at"] = time.monotonic()
+                return
+
             record = dict(
                 id=mid,
                 seat=seat,
@@ -1078,23 +1830,85 @@ def start_import_external(token, seat, folder, atomic):
                     review(folder, record)
             except Exception:
                 pass
-            state["state"] = "done"
+            with _STATE_LOCK:
+                state["state"] = "done"
+                meta["finished_at"] = time.monotonic()
+                meta["futures"].clear()
+        except CancelledError:
+            stop.set()
+            for fut in futs:
+                fut.cancel()
+            with _STATE_LOCK:
+                state["state"] = "cancelled"
+                state["error"] = "导入已取消"
+                meta["finished_at"] = time.monotonic()
+                meta["futures"].clear()
         except Exception as exc:
-            state["error"] = str(exc)
-            state["state"] = "error"
+            stop.set()
+            for fut in futs:
+                fut.cancel()
+            with _STATE_LOCK:
+                if stop.is_set() and state.get("state") == "cancelled":
+                    meta["finished_at"] = meta.get("finished_at") or time.monotonic()
+                else:
+                    state["error"] = str(exc) or "导入评估失败"
+                    state["state"] = "error"
+                    meta["finished_at"] = time.monotonic()
+                meta["futures"].clear()
 
     threading.Thread(target=worker, daemon=True).start()
     return dict(state)
 
 
 def poll_import_external(job_id):
-    st = _IMPORT_JOBS.get(job_id)
-    if not st:
-        raise ValueError("导入任务不存在或已过期")
-    out = dict(st)
-    if st["state"] in ("done", "error"):
-        _IMPORT_JOBS.pop(job_id, None)
+    with _STATE_LOCK:
+        _prune_jobs_locked()
+        st = _IMPORT_JOBS.get(job_id)
+        if not st:
+            raise ValueError("导入任务不存在或已过期")
+        out = dict(st)
+        if st["state"] in _TERMINAL_STATES:
+            _IMPORT_JOBS.pop(job_id, None)
+            _JOB_META.pop(job_id, None)
     return out
+
+
+def cancel_import_external(job_id):
+    """Cancel an active background import job cleanly without writing partial output."""
+    with _STATE_LOCK:
+        _prune_jobs_locked()
+        st = _IMPORT_JOBS.get(job_id)
+        meta = _JOB_META.get(job_id)
+        if not st:
+            return {"state": "cancelled", "job": job_id, "cancelled": False}
+        if st["state"] == "working":
+            if meta:
+                meta["stop"].set()
+                for fut in meta["futures"]:
+                    fut.cancel()
+                meta["finished_at"] = time.monotonic()
+            st["state"] = "cancelled"
+            st["error"] = "导入已取消"
+        out = dict(st)
+        out["cancelled"] = True
+    return out
+
+
+def cancel_all_imports():
+    """Cancel all active background import jobs (safe to call on shutdown)."""
+    with _STATE_LOCK:
+        now = time.monotonic()
+        for jid, st in list(_IMPORT_JOBS.items()):
+            meta = _JOB_META.get(jid)
+            if st.get("state") == "working":
+                if meta:
+                    meta["stop"].set()
+                    for fut in meta["futures"]:
+                        fut.cancel()
+                    meta["finished_at"] = now
+                st["state"] = "cancelled"
+                st["error"] = "导入已取消"
+        _PREVIEWS.clear()
 
 
 def import_external(token, seat, folder, atomic):
@@ -1104,10 +1918,12 @@ def import_external(token, seat, folder, atomic):
         return st
     jid = st["job"]
     while True:
-        cur = _IMPORT_JOBS.get(jid)
-        if not cur or cur["state"] != "working":
+        with _STATE_LOCK:
+            cur = _IMPORT_JOBS.get(jid)
+            cur_state = cur["state"] if cur else None
+        if cur_state != "working":
             out = poll_import_external(jid)
-            if out["state"] == "error":
-                raise RuntimeError(out["error"])
+            if out["state"] in ("error", "cancelled"):
+                raise RuntimeError(out["error"] or "导入失败")
             return out
         time.sleep(0.1)
