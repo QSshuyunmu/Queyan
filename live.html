@@ -2604,7 +2604,8 @@ function updateMeshes(){
  function showItem(p,i){
   const hi=hover>=0&&i===hover,selected=hi&&p.role==='hand'&&canSelect(p.i);
   const tapped=tapChoice?.v===V&&tapChoice.branch===branch&&tapChoice.i===p.i&&p.role==='hand';
-  let bump=tapped?4.2:selected?1.7:p.lift||0;
+  const smoothLift=p.role==='hand'&&!moving&&!tapped&&!p.lift?(hoverLift.get(p.i)||0):0;
+  let bump=tapped?4.2:p.lift?p.lift:p.role==='hand'&&!moving?smoothLift:selected?2.2:0;
   const size=i<0?1:p.scale||1;
   const raise=i>=0&&p.scale&&p.role==='hand'?clamp(camera.aspect/1.72,1,1.16):1;
   tempObj.scale.set(size,size*raise,size);
@@ -3001,21 +3002,41 @@ function refreshFinger(){
 }
 
 
-let renderRAF=0,lastMove=null
+let renderRAF=0,lastMove=null,hoverLift=new Map(),hoverAnimAt=0,queuedClick=null
 function requestRender(){
  if(!renderRAF)renderRAF=requestAnimationFrame(pollRender)
 }
 function markDirty(){dirty=true;requestRender()}
-function pollRender(){
+function pollRender(now){
  renderRAF=0
- if(!V){lastMove=null;return}
+ if(!V){lastMove=null;hoverAnimAt=0;hoverLift.clear();return}
  if(lastMove&&!moving){
   const e=lastMove;lastMove=null;checkDial(e.clientX,e.clientY)
   const i=diffVisible?-1:hitHand(e,true);riverFocus(pieces[i]);focusWall(openWall&&canReveal()?pieces[i]?.wallIndex:-1);if(i!==hover){hover=i;dirty=true}
   renderer.domElement.style.cursor=i>=0&&((pieces[i].drop&&!pieces[i].drop.live)||pieces[i].role==='hand'&&(canSelect(pieces[i].i)||playingReview&&!blind&&compareKey(pieces[i].i)))?'pointer':'default'
  }
+ let hoverMoving=false
+ if(!moving){
+  const ts=now||performance.now(),dt=hoverAnimAt?Math.min(50,Math.max(4,ts-hoverAnimAt)):16
+  hoverAnimAt=ts
+  const k=1-Math.exp(-dt*.028)
+  const hoveredSlot=hover>=0&&pieces[hover]?.role==='hand'&&canSelect(pieces[hover].i)?pieces[hover].i:-1
+  if(hoveredSlot>=0&&!hoverLift.has(hoveredSlot))hoverLift.set(hoveredSlot,0)
+  for(const [slot,cur] of [...hoverLift.entries()]){
+   const target=slot===hoveredSlot?2.3:0
+   const next=cur+(target-cur)*k
+   if(Math.abs(target-next)<.025){
+    if(target===0)hoverLift.delete(slot)
+    else hoverLift.set(slot,target)
+    if(cur!==target)dirty=true
+   }else{
+    hoverLift.set(slot,next);dirty=true;hoverMoving=true
+   }
+  }
+  if(!hoverMoving)hoverAnimAt=0
+ }else{hoverAnimAt=0;if(hoverLift.size)hoverLift.clear()}
  if(dirty&&!moving)draw()
- if(lastMove||dirty)requestRender()
+ if(lastMove||dirty||hoverMoving)requestRender()
 }
 function bindTable(){
  const c=renderer.domElement
@@ -3049,7 +3070,15 @@ function bindTable(){
  c.oncontextmenu=e=>e.preventDefault()
  c.onpointerdown=e=>{
   if(e.button!==0)firstTap=null
-  if(!e.isPrimary||moving||rackDrag||press)return
+  if(!e.isPrimary||rackDrag||press)return
+  if(moving){
+   if(e.button===0&&e.pointerType!=='touch'&&!playingReview&&!paused&&!pop.open){
+    const hi=hitHand(e,false)
+    if(hi>=0&&pieces[hi]?.role==='hand')queuedClick={tile:pieces[hi].i,at:performance.now()}
+   }
+   return
+  }
+  queuedClick=null
   if(e.button===2){
    if(e.pointerType==='mouse'&&gestureReady()&&((playingReview&&!blind)||branch||settings.quick===0||settings.quick===2))beginPress(e)
    return
@@ -3075,7 +3104,7 @@ async function cadence(list,manual){
  const event=list.find(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type))
  if(!event)return 0
  const now=performance.now()
- const interval=event.type==='dahai'?(afterCall?[1050,620,405,232]:[1250,680,343,185]):[340,265,205,125]
+ const interval=event.type==='dahai'?(afterCall?[420,170,55,0]:[480,190,55,0]):[180,120,65,20]
  const wait=interval[settings.speed]-(now-lastBeat)
  if(!manual&&event.actor!==0&&lastBeat&&wait>2&&!document.hidden)await new Promise(r=>setTimeout(r,wait))
  lastBeat=performance.now();afterCall=event.type!=='dahai'
@@ -3086,7 +3115,7 @@ function announce(seat,what){
  node.className='s'+seat
  node.textContent=what
  node.getAnimations().forEach(x=>x.cancel())
- node.animate([{opacity:0,transform:'translate(-50%,-45%) scale(1.08)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.14},{opacity:1,transform:'translate(-50%,-50%)',offset:.77},{opacity:0,transform:'translate(-50%,-52%)'}],{duration:[1280,980,775,525][settings.speed]})
+ node.animate([{opacity:0,transform:'translate(-50%,-45%) scale(1.08)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.14},{opacity:1,transform:'translate(-50%,-50%)',offset:.77},{opacity:0,transform:'translate(-50%,-52%)'}],{duration:[1120,860,680,460][settings.speed]})
 }
 let audioOut=null
 function unlockAudio(){
@@ -3094,8 +3123,8 @@ function unlockAudio(){
   if(!audioCtx){
    audioCtx=new AudioContext()
    const gain=audioCtx.createGain(),comp=audioCtx.createDynamicsCompressor()
-   comp.threshold.value=-12;comp.knee.value=12;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.12
-   gain.gain.value=.92
+   comp.threshold.value=-6;comp.knee.value=8;comp.ratio.value=3;comp.attack.value=.001;comp.release.value=.06
+   gain.gain.value=.95
    gain.connect(comp);comp.connect(audioCtx.destination)
    audioOut=gain
   }
@@ -3105,46 +3134,75 @@ function unlockAudio(){
 function clickSound(type){
  if(!settings.sound||!audioCtx||audioCtx.state!=='running')return
  const ctx=audioCtx,dest=audioOut||ctx.destination
- if(!clickSound.noise){
-  const b=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.048),ctx.sampleRate)
-  const d=b.getChannelData(0)
-  for(let i=0;i<d.length;i++)d[i]=(2*Math.random()-1)*Math.exp(-6*i/d.length)
-  clickSound.noise=b
+ if(!clickSound.snap){
+  const mk=(dur,decay)=>{
+   const len=Math.max(64,Math.floor(ctx.sampleRate*dur))
+   const b=ctx.createBuffer(1,len,ctx.sampleRate),d=b.getChannelData(0)
+   for(let i=0;i<len;i++)d[i]=(2*Math.random()-1)*Math.exp(-decay*i/len)
+   return b
+  }
+  clickSound.snap=mk(.014,5.2)
+  clickSound.brush=mk(.024,4.0)
  }
  try{
- const ping=(start,hz,vol,tau)=>{
-  const e=ctx.createGain(),o=ctx.createOscillator()
-  o.type='sine';o.frequency.value=hz;e.gain.setValueAtTime(.0001,start)
-  e.gain.linearRampToValueAtTime(vol,start+.0018)
-  e.gain.exponentialRampToValueAtTime(.0001,start+tau)
-  o.connect(e);e.connect(dest);o.start(start);o.stop(start+tau+.004)
- }
- const impact=(start,g,f)=>{
-  const src=ctx.createBufferSource(),band=ctx.createBiquadFilter(),v=ctx.createGain()
-  src.buffer=clickSound.noise;band.type='bandpass';band.frequency.value=f;band.Q.value=1.25
-  v.gain.setValueAtTime(.0001,start);v.gain.linearRampToValueAtTime(g,start+.0015)
-  src.connect(band);band.connect(v);v.connect(dest);src.start(start)
- }
- const t=ctx.currentTime
- if(type==='draw')impact(t,.075,890)
- else if(type==='meld'){impact(t,.30,1580);impact(t+.025,.34,2360);impact(t+.056,.22,1950);ping(t,2770,.03,.063);ping(t+.026,3590,.019,.073)}
- else {impact(t,.32,1700);impact(t+.005,.19,3900);impact(t+.013,.13,825);ping(t,2130,.025,.054);ping(t+.002,4140,.018,.041);ping(t+.012,578,.016,.09)}
+  const jit=()=>.96+Math.random()*.08
+  const gJit=()=>.93+Math.random()*.14
+  const clack=(start,vol,freq,q=2.0,buf=clickSound.snap)=>{
+   const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain()
+   src.buffer=buf;src.playbackRate.value=jit()
+   f.type='bandpass';f.frequency.value=freq*jit();f.Q.value=q
+   v.gain.setValueAtTime(.0001,start)
+   v.gain.linearRampToValueAtTime(vol*gJit(),start+.00025)
+   v.gain.exponentialRampToValueAtTime(.0001,start+buf.duration)
+   src.connect(f);f.connect(v);v.connect(dest);src.start(start)
+  }
+  const body=(start,vol,f0,f1,dur)=>{
+   const o=ctx.createOscillator(),v=ctx.createGain()
+   o.type='sine';const r=jit()
+   o.frequency.setValueAtTime(f0*r,start)
+   o.frequency.exponentialRampToValueAtTime(Math.max(60,f1*r),start+dur)
+   v.gain.setValueAtTime(.0001,start)
+   v.gain.linearRampToValueAtTime(vol*gJit(),start+.0004)
+   v.gain.exponentialRampToValueAtTime(.0001,start+dur)
+   o.connect(v);v.connect(dest);o.start(start);o.stop(start+dur+.004)
+  }
+  const t=ctx.currentTime
+  if(type==='pick'){
+   clack(t,.11,2100,2.4);body(t,.032,480,230,.015)
+  }else if(type==='draw'){
+   const src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),v=ctx.createGain()
+   src.buffer=clickSound.brush;src.playbackRate.value=jit()
+   lp.type='lowpass';lp.frequency.value=1050*jit();lp.Q.value=.7
+   v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(.068*gJit(),t+.0022)
+   v.gain.exponentialRampToValueAtTime(.0001,t+.022)
+   src.connect(lp);lp.connect(v);v.connect(dest);src.start(t)
+   body(t+.003,.022,380,190,.018)
+  }else if(type==='meld'){
+   const steps=[[0,.22,2050,350,150],[.028,.26,2380,390,165],[.058,.20,2220,365,155]]
+   for(const [dt,g,cf,b0,b1] of steps){
+    clack(t+dt,g,cf,2.1);clack(t+dt+.001,g*.38,3950,2.8);body(t+dt,g*.42,b0,b1,.028)
+   }
+  }else if(type==='tsumogiri'){
+   clack(t,.24,2580,2.1);clack(t+.001,.11,4200,2.8);body(t,.095,410,180,.025)
+  }else{
+   clack(t,.28,2280,1.9);clack(t+.001,.12,3850,2.6);body(t,.125,355,150,.034)
+  }
  }catch{}
 }
 function transition(before,after,list,selected){
  const discard=list.find(e=>e.type==='dahai'),pick=list.find(e=>e.type==='tsumo'),reach=list.find(e=>e.type==='reach')
  const call=list.find(e=>['chi','pon','daiminkan','ankan','kakan'].includes(e.type))
  const speed=settings.speed
- const cutTime=[122,114,107,85][speed],takeTime=[115,102,89,62][speed],showTime=[277,252,230,171][speed]
- const startCut=reach?[81,66,54,23][speed]:0
+ const cutTime=[110,96,84,64][speed],takeTime=[96,84,72,50][speed],showTime=[240,210,185,138][speed]
+ const startCut=reach?[68,54,42,18][speed]:0
  const arrange=discard&&discard.actor===0&&!discard.tsumogiri
  if(before.handNo!==after.handNo)clearCut()
  else{
   if(discard||call)clearCut((discard||call).actor)
   if(pick)gaps.delete(pick.actor)
  }
- const closeAt=[422,230,131,78][speed],closeTime=[241,175,131,79][speed]
- const startTake=call?showTime*.95:discard?startCut+cutTime+[195,75,24,3][speed]:0
+ const closeAt=[135,88,52,24][speed],closeTime=[145,108,78,48][speed]
+ const startTake=call?showTime*.88:discard?startCut+cutTime+[120,48,16,0][speed]:0
  const duration=Math.max(arrange?startCut+closeAt+closeTime:0,pick?startTake+takeTime:0,call?showTime:0,discard?startCut+cutTime:0)
  const src=pieces,prevHover=hover
  if(discard?.actor===0&&selected>=0)selected=src.filter(p=>p.role==='hand').findIndex(p=>p.i===selected)
@@ -3227,16 +3285,16 @@ function transition(before,after,list,selected){
      moving=false;pieces=dest;draw();resolve();return
     }
     if(dt>=duration){
-     if(!mark&&(discard||call)){mark=true;clickSound(call?'meld':'cut')}
+     if(!mark&&(discard||call)){mark=true;clickSound(call?'meld':discard.tsumogiri?'tsumogiri':'cut')}
      else if(!taken&&pick){taken=true;clickSound('draw')}
      moving=false;pieces=dest;draw();if(lastMove)requestRender();resolve();return
     }
-    if(call&&!opened&&dt>=showTime*.47){opened=true;clickSound('cut')}
-    if(!mark&&((discard&&dt>=startCut+.86*cutTime)||(call&&dt>=showTime*.94))){
-     mark=true;clickSound(call?'meld':'cut')
+    if(call&&!opened&&dt>=showTime*.44){opened=true;clickSound('cut')}
+    if(!mark&&((discard&&dt>=startCut+.72*cutTime)||(call&&dt>=showTime*.88))){
+     mark=true;clickSound(call?'meld':discard.tsumogiri?'tsumogiri':'cut')
     }
     if(removed&&dt>=startTake&&poses.at(-1)===removed)poses.pop()
-    if(!taken&&pick&&dt>=startTake+.45*takeTime){taken=true;clickSound('draw')}
+    if(!taken&&pick&&dt>=startTake+.38*takeTime){taken=true;clickSound('draw')}
     for(const {from:a,at:p,end:b,start,ms,h,kind} of paths){
      const u=clamp((dt-start)/ms,0,1),v=1-Math.pow(1-u,2.1)
      const w=kind==='cut'||kind==='claim'||kind==='meld'?u*(2-u):v
@@ -3256,7 +3314,7 @@ function transition(before,after,list,selected){
  })
 }
 
-let live=null,previous=[],playingReview=false,coachMode=false,savedMatch=null,coachPxr={state:'off'},coachPxrTicket=0,coachPxrEnabled=false,coachRiView=false,coachShowAll=false,coachLastFeedback=null,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
+let live=null,previous=[],playingReview=false,coachMode=false,savedMatch=null,coachPxr={state:'off'},coachPxrTicket=0,coachEvalTicket=0,coachPxrEnabled=false,coachRiView=false,coachShowAll=false,coachLastFeedback=null,report=null,branch='',compared='',blind=false,idx=0,paused=false,busy=false,timeout=0,hintId,audioCtx,started=false,marked=new Set(),sample=false
 const APP_VERSION='v0.4.0'
 const speedLabels=['录像 (慢)','中速','快练','极速']
 const botPresets=[['ABC','混合桌 (A · B · C)'],['AAA','争一桌 (三家 A · 45/0/-15/-30)'],['BBB','平衡桌 (三家 B · 45/15/-15/-45)'],['CCC','避四桌 (三家 C · 30/15/0/-45)']]
@@ -3303,11 +3361,26 @@ function flashCopied(el){
 }
 function sound(freq=710){
  if(!settings.sound||!audioCtx||audioCtx.state!=='running')return
- try{let ctx=audioCtx,dest=audioOut||ctx.destination,t=ctx.currentTime
- for(let [f,g] of [[freq,.043],[freq*2.16,.018],[freq*.55,.027]]){
- let o=ctx.createOscillator(),v=ctx.createGain();o.type='triangle';o.frequency.value=f
- v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(g,t+.0018);v.gain.exponentialRampToValueAtTime(.0001,t+.063)
- o.connect(v);v.connect(dest);o.start(t);o.stop(t+.078)}
+ try{
+  const ctx=audioCtx,dest=audioOut||ctx.destination,t=ctx.currentTime
+  if(freq===505){
+   // Riichi stick double tap on felt + warm muted resonance
+   clickSound('pick')
+   const o=ctx.createOscillator(),v=ctx.createGain()
+   o.type='sine';o.frequency.setValueAtTime(320,t+.035);o.frequency.exponentialRampToValueAtTime(165,t+.09)
+   v.gain.setValueAtTime(.0001,t+.035);v.gain.linearRampToValueAtTime(.085,t+.037);v.gain.exponentialRampToValueAtTime(.0001,t+.095)
+   o.connect(v);v.connect(dest);o.start(t+.035);o.stop(t+.105)
+   return
+  }
+  const notes=freq>=750?[[587.3,.042,0],[880,.032,.048]]:[[523.25,.04,0],[659.25,.032,.045]]
+  for(const [f,g,dt] of notes){
+   const o=ctx.createOscillator(),v=ctx.createGain()
+   o.type='sine';o.frequency.value=f
+   v.gain.setValueAtTime(.0001,t+dt)
+   v.gain.linearRampToValueAtTime(g,t+dt+.006)
+   v.gain.exponentialRampToValueAtTime(.0001,t+dt+.17)
+   o.connect(v);v.connect(dest);o.start(t+dt);o.stop(t+dt+.185)
+  }
  }catch{}
 }
 document.addEventListener('pointerdown',unlockAudio,{passive:true})
@@ -3411,7 +3484,7 @@ function setMode(reviewing,coaching=false){cancelInput();queueMicrotask(refreshF
  stopFilm();flushAt();previewToken++
  clearCut()
  if(reviewing&&coachMode){
-  ++coachPxrTicket;ahead=null;live=savedMatch;savedMatch=null
+  ++coachEvalTicket;++coachPxrTicket;ahead=null;live=savedMatch;savedMatch=null
  }
  playingReview=reviewing;coachMode=!reviewing&&coaching;branch='';blind=false;compared='';clearTimeout(timeout)
  if(!reviewing){syncPlayers(live?.names);$('#identity').textContent=(coachMode?'局内学习　·　':'雀研　·　')+'Miai 2612　'+lineupText()}
@@ -3491,6 +3564,24 @@ function coachFeedbackHtml(){
  return '<div class="lastFeedback '+fb.tone+'"><div class="fbHead"><b>上一手反馈</b><small>'+fb.round+' '+fb.honba+' 本场 · 第 '+fb.turn+' 巡</small></div><div class="line"><span>实打 '+fb.chosenHtml+'</span><b class="'+(fb.tone==='ok'?'mint':fb.tone==='bad'?'bad':fb.tone==='warn'?'gold':'muted')+'">'+verdict+'</b></div>'+(fb.recHtml?'<small>推荐 '+fb.recHtml+'</small>':'')+'</div>'
 }
 function coachModels(){return inMask(coachPxrEnabled?'ABCP':'ABC')}
+async function pollCoachEval(cid,seq){
+ const ticket=++coachEvalTicket
+ while(ticket===coachEvalTicket&&coachMode&&live&&live.id===cid&&live.seq===seq&&live.waiting&&!live.summary&&!live.coach){
+  try{
+   const res=await api('coach_eval',{id:cid,seq})
+   if(ticket!==coachEvalTicket||!coachMode||!live||live.id!==cid||live.seq!==seq)return
+   if(res.state==='ready'&&res.coach){
+    live.coach=res.coach
+    renderCoachPanel()
+    return
+   }
+   if(res.state==='stale')return
+   await new Promise(r=>setTimeout(r,55))
+  }catch{
+   return
+  }
+ }
+}
 async function pollCoachPxr(cid,seq){
  const ticket=++coachPxrTicket
  if(!coachPxrEnabled){coachPxr={state:'off'};renderCoachPanel();return}
@@ -3578,7 +3669,7 @@ async function enterCoach(forceNew=false){
   live=res.game
   syncPlayers(live.names)
   syncCoachTrace(live)
-  settings.auto=false;paused=false;compared='';coachRiView=false;coachShowAll=false;coachPxr={state:coachPxrEnabled?'pending':'off'};++coachPxrTicket
+  settings.auto=false;paused=false;compared='';coachRiView=false;coachShowAll=false;coachPxr={state:coachPxrEnabled?'pending':'off'};++coachEvalTicket;++coachPxrTicket
   pop.close();history.replaceState(null,'',location.pathname)
   busy=false;setMode(false,true);drawLive()
  }catch(e){failure(e)}
@@ -3592,8 +3683,10 @@ function drawLive(){
   paintTable(live.view);renderTools();renderActions()
   if(coachMode){
    coachRiView=false;coachShowAll=false;compared=''
-   if(live.waiting&&!live.summary)pollCoachPxr(live.id,live.seq)
-   else{++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
+   if(live.waiting&&!live.summary){
+    if(!live.coach)pollCoachEval(live.id,live.seq)
+    pollCoachPxr(live.id,live.seq)
+   }else{++coachEvalTicket;++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
   }
  }
  if(live?.summary){settled();return}
@@ -3615,7 +3708,7 @@ function schedule(){
  if(k===undefined)return
  timeout=setTimeout(()=>{
   if(live===turn&&live.seq===seq&&autoKey()===k)step(k,true)
- },turn.waiting?[180,110,65,8][settings.speed]:0)
+ },turn.waiting?[110,65,28,0][settings.speed]:0)
 }
 const flowStats={stall:[],draws:[],click:[]}
 function timing(kind,t){const v=flowStats[kind];v.push(Math.round(t));if(v.length>120)v.shift()}
@@ -3674,6 +3767,14 @@ async function step(k,automatic=false){
  clearTimeout(timeout);busy=true;branch='';renderActions();renderTools()
  try{
   const before=live.view,chosenIndex=clickSlot,requestedAt=performance.now(),fromHuman=live.waiting
+  queuedClick=null
+  if(fromHuman&&!automatic&&k&&(k.startsWith('dahai:')||k.startsWith('reach_dahai:'))){
+   clickSound('pick')
+   if(chosenIndex>=0){
+    const picked=pieces.find(p=>p.role==='hand'&&p.i===chosenIndex)
+    if(picked){picked.lift=4.6;draw()}
+   }
+  }
   if(coachMode&&fromHuman&&k&&live.coach){
    coachLastFeedback=buildCoachFeedback(before,k,live.coach,coachPxr.state==='ready'?coachPxr.row:null)
    renderCoachPanel()
@@ -3691,6 +3792,7 @@ async function step(k,automatic=false){
    const {id,seq}=live
    ahead={id,seq,value:api(stepApi,{id,seq,key:null}).catch(error=>({error}))}
   }
+  if(coachMode&&live.waiting&&!live.summary&&!live.coach)pollCoachEval(live.id,live.seq)
   if(!live.summary){
    if(coachMode)recordCoachMotion(before,live.view,live.motion||[])
    const unspent=await cadence(live.motion||[],fromHuman)
@@ -3700,6 +3802,7 @@ async function step(k,automatic=false){
     else if(k?.startsWith('dahai:'))timing('click',performance.now()-requestedAt)
    }
    await render
+   if(live.motion?.some(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type)))lastBeat=performance.now()
   }else await showEndCue(live.summary)
   busy=false
   if(pop.querySelector('.restartPrompt')&&pop.open&&!spar&&!live.done){
@@ -3714,8 +3817,14 @@ async function step(k,automatic=false){
    renderTools();renderActions();schedule();markDirty()
    if(coachMode){
     compared='';coachRiView=false;coachShowAll=false
-    if(live.waiting)pollCoachPxr(live.id,live.seq)
-    else{++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
+    if(live.waiting){
+     if(!live.coach)pollCoachEval(live.id,live.seq)
+     pollCoachPxr(live.id,live.seq)
+    }else{++coachEvalTicket;++coachPxrTicket;coachPxr={state:coachPxrEnabled?'idle':'off'};renderCoachPanel()}
+   }
+   const qc=queuedClick;queuedClick=null
+   if(qc&&performance.now()-qc.at<280&&live.waiting&&!paused&&!pop.open&&!V.options.none&&!V.options.hora&&canSelect(qc.tile)){
+    handInput(qc.tile)
    }
   }
  }catch(e){failure(e)}
@@ -3861,7 +3970,7 @@ async function command(s,el=null){
  if(id==='rack'){cycleRack();return}
  if(id==='camera'){cameraPreset(viewIndex===0?2:0);$('#camera').textContent=viewIndex===0?'俯视':'实战';draw();return}
  if(id==='new'){
-  if(coachMode){++coachPxrTicket;ahead=null;coachMode=false;live=savedMatch;savedMatch=null}
+  if(coachMode){++coachEvalTicket;++coachPxrTicket;ahead=null;coachMode=false;live=savedMatch;savedMatch=null}
   if(live&&!live.done){pop.close();setMode(false,false);drawLive();return}
   await newMatch();return
  }
@@ -3880,7 +3989,7 @@ async function command(s,el=null){
   if(!playingReview&&!coachMode)return
   if(coachMode){
    if(busy)return notify('当前动作完成后可切换','warn')
-   ++coachPxrTicket;ahead=null;coachMode=false;pop.close()
+   ++coachEvalTicket;++coachPxrTicket;ahead=null;coachMode=false;pop.close()
    const st=await api('state');live=st.game;savedMatch=null
    history.replaceState(null,'',location.pathname)
    if(live){setMode(false,false);drawLive()}else await newMatch()
@@ -5825,7 +5934,7 @@ async function reviewCmd(id,val){
  if(id==='returnGame'){
   pop.close()
   if(coachMode){
-   ++coachPxrTicket;ahead=null;coachMode=false
+   ++coachEvalTicket;++coachPxrTicket;ahead=null;coachMode=false
    const st=await api('state');live=st.game;savedMatch=null
   }
   if(live&&!live.done){setMode(false,false);drawLive()}else if(live?.done&&!playingReview)settled();return

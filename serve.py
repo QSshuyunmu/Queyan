@@ -91,8 +91,8 @@ class ApiError(ValueError):
         self.status = status
 
 
-def atomic(dest, obj):
-    result = vault.atomic_write_json(dest, obj)
+def atomic(dest, obj, sync=True):
+    result = vault.atomic_write_json(dest, obj, sync=sync)
     dest_path = Path(dest)
     if dest_path.suffix == '.json' and vault.is_valid_record_id(dest_path.stem):
         record_index.invalidate(dest_path.parent, dest_path.stem)
@@ -142,10 +142,10 @@ def snapshot(g):
     )
 
 
-def save():
+def save(sync=True):
     with _state_lock:
         if m is not None:
-            atomic(_savepath(), snapshot(m))
+            atomic(_savepath(), snapshot(m), sync=sync)
 
 
 def rebuild(a):
@@ -404,6 +404,18 @@ def api(path, q):
     global m, coach
     if not isinstance(q, dict):
         raise ApiError('请求参数格式错误', 400)
+    if path == 'coach_eval':
+        target_id = q.get('id')
+        target_seq = q.get('seq')
+        with _state_lock:
+            g = coach
+            if not g or g.id != target_id or g.seq != target_seq or not g.actionable or g.hold or g.e.done():
+                return dict(state='stale')
+            cached = g.coach_eval_cached()
+            if cached is not None:
+                return dict(state='ready', coach=cached)
+            g.coach_eval_start()
+        return dict(state='pending')
     with _state_lock:
         store()
         if path == 'coach_state':
@@ -424,7 +436,7 @@ def api(path, q):
             if not coach or coach.id != q.get('id') or coach.seq != q.get('seq'):
                 raise ApiError('学习局进度已变化，请重开或刷新', 409)
             coach.step(q.get('key'))
-            return coach.status()
+            return coach.status(sync_coach=False)
         if path == 'coach_pxr':
             return coach_pxr_result(q.get('id'), q.get('seq'))
         if path == 'coach_drop':
@@ -601,11 +613,13 @@ def api(path, q):
             if not m or m.id != q.get('id') or m.seq != q.get('seq'):
                 raise ApiError('进度已变化，请刷新页面', 409)
             count = len(m.frames)
-            m.step(q.get('key'))
+            key = q.get('key')
+            m.step(key)
             if len(m.frames) > count and q.get('inputSource') in ('auto', 'manual'):
                 m.frames[-1]['inputSource'] = q['inputSource']
-            save()
-            store()
+            save(sync=(key is not None or m.hold or m.e.done()))
+            if pending or m.e.done():
+                store()
             return m.status()
         if path == 'report':
             rid = _require_record_id(q, allow_sample=True)

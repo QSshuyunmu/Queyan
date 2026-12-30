@@ -59,8 +59,8 @@ def safe_record_path(folder, record_id):
     return candidate
 
 
-def atomic_write_bytes(dest, data):
-    """Crash-safe atomic write: temp file in same directory -> flush + fsync -> os.replace."""
+def atomic_write_bytes(dest, data, sync=True):
+    """Crash-safe atomic write: temp file in same directory -> flush (+ optional fsync) -> os.replace."""
     target = Path(dest)
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = None
@@ -75,7 +75,8 @@ def atomic_write_bytes(dest, data):
             tmp_path = Path(handle.name)
             handle.write(data)
             handle.flush()
-            os.fsync(handle.fileno())
+            if sync:
+                os.fsync(handle.fileno())
         last_err = None
         for attempt in range(5):
             try:
@@ -95,15 +96,15 @@ def atomic_write_bytes(dest, data):
                 pass
 
 
-def atomic_write_json(dest, obj):
-    """Serialize JSON in memory first, then write atomically with fsync + os.replace."""
+def atomic_write_json(dest, obj, sync=True):
+    """Serialize JSON in memory first, then write atomically with optional fsync + os.replace."""
     payload = json.dumps(
         obj,
         ensure_ascii=False,
         separators=(',', ':'),
         allow_nan=False,
     ).encode('utf-8')
-    return atomic_write_bytes(dest, payload)
+    return atomic_write_bytes(dest, payload, sync=sync)
 
 
 def load_record_json(path):

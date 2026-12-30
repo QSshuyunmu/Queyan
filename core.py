@@ -2,7 +2,7 @@
 import atexit,os,sys,secrets,json,time,math,uuid,traceback,weakref
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event,Lock
+from threading import Event,Lock,Semaphore
 os.environ.setdefault('OMP_NUM_THREADS','1')
 here=Path(__file__).resolve().parent
 
@@ -15,6 +15,7 @@ from mikiri_runtime import MikiriLibrary
 lib=MikiriLibrary(root/'bin/libmikiri_c.dll')
 model=lib.load_file(root/'weights/riichi-4p-2612.safetensors')
 TOP_K=model.info.actions
+OPP_TOP_K=12
 _VALUE_LO,_VALUE_HI=model.info.value_support
 _VALUE_BINS=model.info.value_bins
 _VALUE_GRID=tuple(_VALUE_LO+j*(_VALUE_HI-_VALUE_LO)/(_VALUE_BINS-1) for j in range(_VALUE_BINS)) if _VALUE_BINS>1 else (_VALUE_LO,)
@@ -37,7 +38,14 @@ def _on_exit():
 atexit.register(_on_exit)
 # Review workers yield to AI seats. Resume during human thinking time and hand breaks.
 pool=ThreadPoolExecutor(max_workers=min(3,max(2,(os.cpu_count() or 2)-1)))
+_midgame_review_sem=Semaphore(1)
 resume_at=0
+def _active_table_running():
+ for g in list(_live_matches):
+  try:
+   if g.enabled and not g.hold and not g.e.done():return True
+  except Exception:pass
+ return False
 def yield_for_table(stop):
  while not stop.is_set() and not _shutdown.is_set():
   rem=resume_at-time.monotonic()
@@ -120,9 +128,9 @@ def legal(e,i):
  if not out:raise RuntimeError('no actions for seat '+str(i))
  return out
 class Reader:
- def __init__(self,i,bot):
-  self.i=i;self.bot=bot;self.n=0;self.last=[];self._lock=Lock();self._abandoned=False
-  self.s=model.new_mjai_session(seat=i,bot=bot,top_k=TOP_K)
+ def __init__(self,i,bot,top_k=TOP_K):
+  self.i=i;self.bot=bot;self.top_k=top_k;self.n=0;self.last=[];self._lock=Lock();self._abandoned=False
+  self.s=model.new_mjai_session(seat=i,bot=bot,top_k=top_k)
  def __enter__(self):return self
  def __exit__(self,*exc):self.close()
  def cancel(self):self._abandoned=True
@@ -131,7 +139,7 @@ class Reader:
    if self._abandoned:raise RuntimeError('reader closed')
    old,self.s=self.s,None;self.n=0;self.last=[]
    if old is not None:old.close()
-   self.s=model.new_mjai_session(seat=self.i,bot=self.bot,top_k=TOP_K)
+   self.s=model.new_mjai_session(seat=self.i,bot=self.bot,top_k=self.top_k)
  def run(self,history,review=False):
   with self._lock:
    if self._abandoned or self.s is None:raise RuntimeError('reader closed')
@@ -174,10 +182,22 @@ def analyze(history,bot,items,seat,stop):
    yield_for_table(stop)
    if stop.is_set() or _shutdown.is_set():break
    if r is None:r=Reader(seat,bot)
-   try:result.append([idx,r.run(history[:at],True)])
+   throttled=_active_table_running()
+   if throttled:
+    while not _midgame_review_sem.acquire(timeout=.05):
+     if stop.is_set() or _shutdown.is_set():return result
+     yield_for_table(stop)
+     if not _active_table_running():
+      throttled=False;break
+   try:
+    yield_for_table(stop)
+    if stop.is_set() or _shutdown.is_set():break
+    result.append([idx,r.run(history[:at],True)])
    except Exception as er:
     result.append([idx,{'error':str(er)[:110]}])
     r.close();r=None
+   finally:
+    if throttled:_midgame_review_sem.release()
  finally:
   if r is not None:r.close()
  return result
@@ -242,7 +262,7 @@ class Match:
   try:
    if self.enabled:
     for i in range(4):
-     if i!=self.seat:self.readers[i]=Reader(i,self.names[i][-1])
+     if i!=self.seat:self.readers[i]=Reader(i,self.names[i][-1],top_k=OPP_TOP_K)
     if self.coach:
      for b in 'ABC':self.coach_readers[b]=Reader(self.seat,b)
   except Exception:
@@ -260,7 +280,7 @@ class Match:
   with self._lock:
    r=self.readers.get(i)
    if r is None or r._abandoned:
-    r=Reader(i,self.names[i][-1])
+    r=Reader(i,self.names[i][-1],top_k=OPP_TOP_K)
     self.readers[i]=r
    return r
  def _ensure_coach_reader(self,b):
@@ -277,14 +297,12 @@ class Match:
    if i==self.seat:continue
    reader=self._ensure_reader(i)
    self.work[i]=lanes[i].submit(warm,reader,end,hist)
-  if self.coach:
-   target=end-1 if self.actionable else end
-   if target>0:
-    for b in 'ABC':
-     reader=self._ensure_coach_reader(b)
-     prev=self.coach_work.get(b)
-     if prev is not None:prev.cancel()
-     self.coach_work[b]=coach_lanes[b].submit(_coach_warm,reader,target,hist)
+  if self.coach and self.actionable and end>1:
+   for b in 'ABC':
+    reader=self._ensure_coach_reader(b)
+    prev=self.coach_work.get(b)
+    if prev is not None:prev.cancel()
+    self.coach_work[b]=coach_lanes[b].submit(_coach_warm,reader,end-1,hist)
  def close(self):
   with self._lock:
    self._hand_gen+=1
@@ -354,9 +372,30 @@ class Match:
   cards=sorted(e.hands[self.seat]);drawn=e.drawn_tile is not None and e.drawn_tile in cards
   if drawn:cards.remove(e.drawn_tile);cards.append(e.drawn_tile)
   return dict(handNo=len(self.results),round=fmtRound(h),dealer=self.rel(h['oya']),scores=self.rotate(e.scores()),honba=h['honba'],sticks=e.riichi_sticks,reach=self.rotate(e.riichi_declared),drawn=drawn,drawSeat=next((self.rel(a['actor']) if a['type']=='tsumo' else -1 for a in reversed(self.history) if a['type'] in ('tsumo','chi','pon','dahai','kakan','ankan','daiminkan')),-1),cards=list(map(tile,cards)),sizes=self.rotate(list(map(len,e.hands))),rivers=self.rotate(rs),melds=[[self.event(a) for a in row] for row in self.rotate(ms)],last=self.rel(last),left=len(e.wall)-14,dora=list(map(tile,e.dora_indicators)),turn=sum(a['type']=='dahai' and a['actor']==self.seat for a in self.history)+1,active=self.rel(e.current_player),options={k:self.event(v[0]) for k,v in self.opts.get(self.seat,{}).items()} if self.actionable else {},incoming=self.event(self.history[-1]) if self.history[-1]['type'] in ('dahai','ankan','kakan') else None)
- def status(self):
+ def coach_eval_cached(self):
+  if not self.coach or not self.enabled or not self.actionable or self.hold or self.e.done():return None
+  with self._lock:
+   return self._coach_cache[1] if self._coach_cache and self._coach_cache[0]==self.seq else None
+ def coach_eval_start(self):
+  """Kick off asynchronous coach_eval on coach_lanes without blocking the caller."""
+  if not self.coach or not self.enabled or not self.actionable or self.hold or self.e.done():return None
+  cached=self.coach_eval_cached()
+  if cached is not None:return cached
+  with self._lock:
+   seq=self.seq;gen=self._hand_gen
+   if getattr(self,'_coach_inflight',None)==(gen,seq):return None
+   self._coach_inflight=(gen,seq)
+  def _bg():
+   try:self.coach_eval()
+   finally:
+    with self._lock:
+     if getattr(self,'_coach_inflight',None)==(gen,seq):self._coach_inflight=None
+  coach_pool.submit(_bg)
+  return None
+ def status(self,sync_coach=True):
   out=dict(id=self.id,seq=self.seq,bots=self.bots,names=self.rotate(self.names),blocked=self.blocked,motion=[self.event(a) for a in self.motion],view=self.view(),done=self.e.done(),prev=self.results[-1] if self.results and not self.hold else None,summary=self.results[-1] if self.hold else None,waiting=self.actionable and not self.hold,botErrors=len(self.botErrors),handCount=len(self.results))
-  if self.coach:out['coach']=self.coach_eval()
+  if self.coach:
+   out['coach']=self.coach_eval() if sync_coach else self.coach_eval_start()
   return out
  def bot(self,i,opts):
   if len(opts)==1:return next(iter(opts))
@@ -383,7 +422,7 @@ class Match:
    print('BOT ERROR',self.botErrors[-1],flush=True)
    with self._lock:
     old=self.readers.pop(i,None)
-    if self.enabled:self.readers[i]=Reader(i,self.names[i][-1])
+    if self.enabled:self.readers[i]=Reader(i,self.names[i][-1],top_k=OPP_TOP_K)
    if old is not None:_submit_close(lanes[i],old)
    if 'hora' in opts:return 'hora'
    if 'none' in opts:return 'none'
@@ -393,10 +432,10 @@ class Match:
   self.blocked=None
   if self.hold:
    if self.e.done():raise ValueError('finished')
-   self.hold=False;self.seq+=1;self.motion=[];resume_at=time.monotonic()+.28;return
+   self.hold=False;self.seq+=1;self.motion=[];resume_at=time.monotonic()+1.0;return
   if self.e.done():raise ValueError('finished')
   if self.actionable and human not in self.opts[self.seat] and replay is None:raise ValueError('illegal action')
-  resume_at=time.monotonic()+.38
+  resume_at=time.monotonic()+1.8
   action={};chosen={};follow=None
   prev=self.view()
   for i,opts in self.opts.items():

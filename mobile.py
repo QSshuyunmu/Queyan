@@ -64,6 +64,7 @@ MOBILE_OPS = frozenset(
         'coach_state',
         'coach_new',
         'coach_step',
+        'coach_eval',
         'coach_pxr',
         'coach_drop',
         'ext_import_cancel',
