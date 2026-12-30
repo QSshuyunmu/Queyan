@@ -3139,19 +3139,19 @@ function unlockAudio(){
   }
  }catch{}
 }
-// Physical mahjong tile acoustics: 3-band damped contact + subtle inharmonic modes * FFT dense Gaussian room IR.
+// Physical mahjong tile acoustics: grounded table warmth + scooped mid + broad ivory clarity * tight dense room IR.
 function buildSoundBank(ctx,tone){
  const sr=ctx.sampleRate
  const prof=[
-  {crisp:.94,body:.96,wood:.86,wet:.96,lpf:5400,gain:.90},
-  {crisp:.78,body:.98,wood:1.04,wet:1.02,lpf:4550,gain:.90},
-  {crisp:.62,body:.82,wood:.78,wet:.80,lpf:3850,gain:.68}
+  {low:1.00,core:1.06,hi:.98,room:.56,lpf:5650,gain:.88},
+  {low:1.24,core:1.00,hi:.80,room:.62,lpf:4750,gain:.88},
+  {low:.92,core:.80,hi:.60,room:.44,lpf:4050,gain:.66}
  ][clamp(tone|0,0,2)]
  const mkRng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
  const gauss=r=>Math.sqrt(-2*Math.log(Math.max(1e-7,r())))*Math.cos(2*Math.PI*r())
  const biquad=(src,type,f0,Q,len=src.length)=>{
   const out=new Float32Array(len)
-  const w0=2*Math.PI*clamp(f0,30,sr*.44)/sr,cw=Math.cos(w0),sw=Math.sin(w0),alpha=sw/(2*Math.max(.25,Q))
+  const w0=2*Math.PI*clamp(f0,25,sr*.44)/sr,cw=Math.cos(w0),sw=Math.sin(w0),alpha=sw/(2*Math.max(.25,Q))
   let b0,b1,b2,a0=1+alpha,a1=-2*cw,a2=1-alpha
   if(type==='lp'){b0=(1-cw)/2;b1=1-cw;b2=b0}
   else if(type==='hp'){b0=(1+cw)/2;b1=-(1+cw);b2=b0}
@@ -3188,23 +3188,23 @@ function buildSoundBank(ctx,tone){
   }
   if(inv){const sc=1/n;for(let i=0;i<n;i++){re[i]*=sc;im[i]*=sc}}
  }
- // Dense, continuous small-room IR (44.1/48kHz Gaussian diffuse tail, zero sparse-tap crackle)
- const irLen=Math.round(.145*sr),irDiffRaw=new Float32Array(irLen),irRng=mkRng(8821+tone*37)
+ // Tight, ultra-clean dense tabletop IR (80ms total, tau=17ms, warm 200-2900Hz — natural polish, zero haze)
+ const irLen=Math.round(.080*sr),irDiffRaw=new Float32Array(irLen),irRng=mkRng(9103+tone*41)
  for(let i=0;i<irLen;i++){
-  const tMs=i*1000/sr,rise=Math.min(1,tMs/9.5)
-  irDiffRaw[i]=gauss(irRng)*rise*rise*rise*Math.exp(-tMs/30)
+  const tMs=i*1000/sr,rise=Math.min(1,tMs/7)
+  irDiffRaw[i]=gauss(irRng)*rise*rise*Math.exp(-tMs/17)
  }
- const irDiff=bandPass(irDiffRaw,240,2900+(prof.lpf-3850)*.45)
+ const irDiff=bandPass(irDiffRaw,200,2900)
  let eDiff=0
  for(let i=0;i<irLen;i++)eDiff+=irDiff[i]*irDiff[i]
- const diffScale=.23*prof.wet/Math.sqrt(eDiff+1e-12)
+ const diffScale=.14*prof.room/Math.sqrt(eDiff+1e-12)
  const irEarlyRaw=new Float32Array(irLen)
- for(const [ms,amp] of [[2.9,.066],[5.4,-.052],[8.7,.042],[12.8,-.034],[17.6,.025],[23.2,-.018],[29.4,.012]]){
+ for(const [ms,amp] of [[2.8,.052],[5.8,-.038],[10.4,.030],[16.2,-.020],[23.5,.012]]){
   const idx=Math.round(ms*sr/1000)
-  if(idx<irLen)irEarlyRaw[idx]+=amp*prof.wet
+  if(idx<irLen)irEarlyRaw[idx]+=amp*prof.room
  }
- const irEarly=biquad(irEarlyRaw,'lp',2700,.707)
- const ir=new Float32Array(irLen),fadeIr=Math.round(.024*sr)
+ const irEarly=biquad(irEarlyRaw,'lp',2600,.707)
+ const ir=new Float32Array(irLen),fadeIr=Math.round(.016*sr)
  for(let i=0;i<irLen;i++){
   let v=irDiff[i]*diffScale+irEarly[i]
   if(i>=irLen-fadeIr)v*=.5*(1-Math.cos(Math.PI*(irLen-1-i)/fadeIr))
@@ -3212,7 +3212,7 @@ function buildSoundBank(ctx,tone){
  }
  ir[0]+=1
  let fftN=1
- while(fftN<Math.round(.32*sr))fftN<<=1
+ while(fftN<Math.round(.24*sr))fftN<<=1
  const irRe=new Float32Array(fftN),irIm=new Float32Array(fftN)
  irRe.set(ir);fft(irRe,irIm,false)
  const convolveRoom=(dry,outLen)=>{
@@ -3226,52 +3226,51 @@ function buildSoundBank(ctx,tone){
   fft(aRe,aIm,true)
   return aRe.subarray(0,Math.min(outLen,fftN)).slice()
  }
- const woodModes=[[145,.20,14],[218,.28,12],[312,.34,10.2],[435,.36,8.6],[592,.34,7.2],[785,.30,6],[1030,.25,5],[1345,.20,4.1]]
- const resinModes=[[1290,.24,3.6],[1645,.34,3.2],[2060,.44,2.8],[2540,.50,2.4],[3110,.46,2],[3780,.36,1.7],[4560,.24,1.4],[5480,.14,1.1]]
- const addImpact=(buf,t0Ms,amp,crispMul,woodMul,pitch,rng)=>{
+ const tableModes=[[128,.34,12],[198,.44,13.5],[275,.56,14],[355,.36,10.5]]
+ const ivoryModes=[[1220,.34,4.2],[1580,.42,4],[1980,.50,4.2],[2420,.58,4.6],[2860,.54,4],[3440,.44,3.2],[4220,.36,2.5],[5180,.28,1.9]]
+ const addStrike=(buf,t0Ms,amp,lowMul,coreMul,hiMul,pitch,rng)=>{
   const start=Math.max(0,Math.round(t0Ms*sr/1000)),avail=buf.length-start
   if(avail<=16)return
-  const d1=Math.min(avail,Math.round(.013*sr)),d2=Math.min(avail,Math.round(.025*sr)),d3=Math.min(avail,Math.round(.040*sr))
-  const raw1=new Float32Array(d1),raw2=new Float32Array(d2),raw3=new Float32Array(d3)
-  const tau1=.00125*(.9+rng()*.2)*sr,tau2=.0034*(.9+rng()*.2)*sr,tau3=.0062*(.9+rng()*.2)*sr
-  const r1N=Math.max(4,Math.round(.00018*sr)),r2N=Math.max(6,Math.round(.00035*sr)),r3N=Math.max(10,Math.round(.00060*sr))
-  for(let i=0;i<d1;i++)raw1[i]=gauss(rng)*(i<r1N?.5*(1-Math.cos(Math.PI*i/r1N)):1)*Math.exp(-i/tau1)
-  for(let i=0;i<d2;i++)raw2[i]=gauss(rng)*(i<r2N?.5*(1-Math.cos(Math.PI*i/r2N)):1)*Math.exp(-i/tau2)
-  for(let i=0;i<d3;i++)raw3[i]=gauss(rng)*(i<r3N?.5*(1-Math.cos(Math.PI*i/r3N)):1)*Math.exp(-i/tau3)
-  const b1=bandPass(raw1,1700*pitch,Math.min(sr*.42,5200*pitch))
-  const b2=bandPass(raw2,760*pitch,3200*pitch)
-  const b3=bandPass(raw3,210,1180)
-  const g1=amp*crispMul*prof.crisp,g2=1.20*amp*prof.body,g3=.88*amp*woodMul*prof.wood
-  for(let i=0;i<d1;i++)buf[start+i]+=b1[i]*g1
-  for(let i=0;i<d2;i++)buf[start+i]+=b2[i]*g2
-  for(let i=0;i<d3;i++)buf[start+i]+=b3[i]*g3
-  const dW=Math.min(avail,Math.round(.048*sr)),dR=Math.min(avail,Math.round(.022*sr)),pBoard=.97+(pitch-.96)*.5
-  for(const [f0,mAmp,tauMs] of woodModes){
-   const f=f0*pBoard*(.96+rng()*.08),tau=tauMs*(.85+rng()*.30)/1000,g=mAmp*.14*amp*woodMul*prof.wood*(.8+rng()*.4)
-   const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(8,Math.round(.0005*sr))
+  const dL=Math.min(avail,Math.round(.032*sr)),dM=Math.min(avail,Math.round(.024*sr)),dH=Math.min(avail,Math.round(.012*sr))
+  const rawL=new Float32Array(dL),rawM=new Float32Array(dM),rawH=new Float32Array(dH)
+  const tauL=.0052*(.92+rng()*.16)*sr,tauM=.0035*(.92+rng()*.16)*sr,tauH=.0015*(.92+rng()*.16)*sr
+  const rLN=Math.max(10,Math.round(.0011*sr)),rMN=Math.max(8,Math.round(.0008*sr)),rHN=Math.max(4,Math.round(.00035*sr))
+  for(let i=0;i<dL;i++)rawL[i]=gauss(rng)*(i<rLN?.5*(1-Math.cos(Math.PI*i/rLN)):1)*Math.exp(-i/tauL)
+  for(let i=0;i<dM;i++)rawM[i]=gauss(rng)*(i<rMN?.5*(1-Math.cos(Math.PI*i/rMN)):1)*Math.exp(-i/tauM)
+  for(let i=0;i<dH;i++)rawH[i]=gauss(rng)*(i<rHN?.5*(1-Math.cos(Math.PI*i/rHN)):1)*Math.exp(-i/tauH)
+  const bL=bandPass(rawL,110,355),bM=bandPass(rawM,1150*pitch,3350*pitch),bH=bandPass(rawH,2750*pitch,Math.min(sr*.42,5850*pitch))
+  const gL=1.48*amp*lowMul*prof.low,gM=1.65*amp*coreMul*prof.core,gH=1.45*amp*hiMul*prof.hi
+  for(let i=0;i<dL;i++)buf[start+i]+=bL[i]*gL
+  for(let i=0;i<dM;i++)buf[start+i]+=bM[i]*gM
+  for(let i=0;i<dH;i++)buf[start+i]+=bH[i]*gH
+  const dT=Math.min(avail,Math.round(.056*sr)),dI=Math.min(avail,Math.round(.026*sr)),pLow=.98+(pitch-.97)*.4
+  for(const [f0,mAmp,tauMs] of tableModes){
+   const f=f0*pLow*(.97+rng()*.06),tau=tauMs*(.90+rng()*.20)/1000,g=mAmp*.175*amp*lowMul*prof.low*(.88+rng()*.24)
+   const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(10,Math.round(.0011*sr))
    let env=1,c=Math.cos(ph),s=Math.sin(ph),cw=Math.cos(w),sw=Math.sin(w)
-   for(let i=0;i<dW;i++){
+   for(let i=0;i<dT;i++){
     buf[start+i]+=g*(i<riseN?.5*(1-Math.cos(Math.PI*i/riseN)):1)*env*s
     const nc=c*cw-s*sw;s=c*sw+s*cw;c=nc;env*=dec
    }
   }
-  for(const [f0,mAmp,tauMs] of resinModes){
-   const f=f0*pitch*(.96+rng()*.08)
+  for(const [f0,mAmp,tauMs] of ivoryModes){
+   const f=f0*pitch*(.975+rng()*.05)
    if(f>sr*.42)continue
-   const tau=tauMs*(.85+rng()*.30)/1000,g=mAmp*.18*amp*crispMul*prof.crisp*(.8+rng()*.4)
-   const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(4,Math.round(.00025*sr))
+   const hiScale=f>3200?hiMul*prof.hi:coreMul*prof.core
+   const tau=tauMs*(.88+rng()*.24)/1000,g=mAmp*.14*amp*hiScale*(.86+rng()*.28)
+   const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(5,Math.round(.0005*sr))
    let env=1,c=Math.cos(ph),s=Math.sin(ph),cw=Math.cos(w),sw=Math.sin(w)
-   for(let i=0;i<dR;i++){
+   for(let i=0;i<dI;i++){
     buf[start+i]+=g*(i<riseN?.5*(1-Math.cos(Math.PI*i/riseN)):1)*env*s
     const nc=c*cw-s*sw;s=c*sw+s*cw;c=nc;env*=dec
    }
   }
  }
  const finalize=(raw,targetPeak)=>{
-  const arr=biquad(biquad(raw,'hp',95,.707),'lp',prof.lpf,.707),n=arr.length
+  const arr=biquad(biquad(raw,'hp',85,.707),'lp',prof.lpf,.707),n=arr.length
   let mean=0
   for(let i=0;i<n;i++)mean+=arr[i];mean/=n
-  const fade=Math.min(Math.round(.026*sr),n);let peak=1e-6
+  const fade=Math.min(Math.round(.020*sr),n);let peak=1e-6
   for(let i=0;i<n;i++){
    let v=arr[i]-mean
    if(i>=n-fade)v*=.5*(1-Math.cos(Math.PI*(n-1-i)/fade))
@@ -3285,20 +3284,21 @@ function buildSoundBank(ctx,tone){
  }
  const bank={cut:[],tsumogiri:[],meld:[],riichi:[]}
  for(let take=0;take<4;take++){
-  const r=mkRng(4211+take*173+tone*71),p=.962+r()*.076
-  const cDry=new Float32Array(Math.round(.072*sr))
-  addImpact(cDry,1,.62,1.06,.66,p*1.04,r);addImpact(cDry,4.7+r()*1.1,1,.96,1,p,r);addImpact(cDry,11.4+r()*1.8,.13,.75,.55,p*.97,r)
-  bank.cut.push(finalize(convolveRoom(cDry,Math.round(.220*sr)),.66))
-  const tDry=new Float32Array(Math.round(.068*sr))
-  addImpact(tDry,1,.66,1.10,.60,p*1.05,r);addImpact(tDry,4.1+r()*.9,.92,1,.88,p*1.02,r);addImpact(tDry,10.2+r()*1.5,.10,.70,.45,p,r)
-  bank.tsumogiri.push(finalize(convolveRoom(tDry,Math.round(.200*sr)),.60))
-  const mDry=new Float32Array(Math.round(.105*sr))
-  addImpact(mDry,1,.84,1,.94,p*.98,r);addImpact(mDry,5+r()*.8,.58,.90,.86,p*.95,r);addImpact(mDry,33+r()*3,.94,1.02,.96,p*1.03,r)
-  bank.meld.push(finalize(convolveRoom(mDry,Math.round(.250*sr)),.68))
-  const riDry=new Float32Array(Math.round(.145*sr))
-  addImpact(riDry,1,.70,1.04,.75,p*1.01,r);addImpact(riDry,5.1+r(),1.06,.96,1.08,p*.97,r)
-  addImpact(riDry,78+r()*3.5,.45,1.24,.24,p*1.26,r);addImpact(riDry,88+r()*2.5,.19,1.16,.16,p*1.30,r)
-  bank.riichi.push(finalize(convolveRoom(riDry,Math.round(.285*sr)),.70))
+  const r=mkRng(5381+take*191+tone*79),p=.972+r()*.056
+  const cDry=new Float32Array(Math.round(.068*sr))
+  addStrike(cDry,1,.58,.72,1.08,1.08,p*1.02,r);addStrike(cDry,3.5+r()*.7,1,1.04,1,.96,p,r)
+  bank.cut.push(finalize(convolveRoom(cDry,Math.round(.112*sr)),.64))
+  const tDry=new Float32Array(Math.round(.064*sr))
+  addStrike(tDry,1,.62,.68,1.10,1.10,p*1.04,r);addStrike(tDry,3.1+r()*.6,.92,.94,1.02,1,p*1.02,r)
+  bank.tsumogiri.push(finalize(convolveRoom(tDry,Math.round(.102*sr)),.58))
+  const mDry=new Float32Array(Math.round(.118*sr))
+  addStrike(mDry,1,.68,.74,1.08,1.06,p*1.04,r);addStrike(mDry,3.7+r()*.6,.72,.86,1,.96,p,r)
+  addStrike(mDry,54+r()*4,1,1.04,1.02,.98,p*.98,r);addStrike(mDry,57.4+r()*.7,.62,.90,.96,.92,p*.97,r)
+  bank.meld.push(finalize(convolveRoom(mDry,Math.round(.162*sr)),.66))
+  const riDry=new Float32Array(Math.round(.152*sr))
+  addStrike(riDry,1,.62,.80,1.06,1.04,p,r);addStrike(riDry,3.7+r()*.7,1.08,1.10,1,.94,p*.97,r)
+  addStrike(riDry,76+r()*3,.44,.18,1.24,1.28,p*1.24,r);addStrike(riDry,85+r()*2,.18,.12,1.18,1.18,p*1.28,r)
+  bank.riichi.push(finalize(convolveRoom(riDry,Math.round(.200*sr)),.68))
  }
  return bank
 }
