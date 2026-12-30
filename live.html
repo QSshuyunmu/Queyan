@@ -1579,6 +1579,10 @@ const QL=(()=>{
  "导入失败": ["Import failed", "取込に失敗しました"],
  "笔记": ["Note", "メモ"],
  "返回学习": ["Back to study", "学習に戻る"],
+ "音效质感": ["Sound profile", "効果音タイプ"],
+ "清亮骨牌": ["Crisp ivory", "クリア（天鳳風）"],
+ "均衡实木": ["Balanced wood", "バランス木卓"],
+ "轻柔": ["Soft", "ソフト"],
  "标记 / 加入讨论": ["Flag / Discuss", "マーク / 検討に追加"],
  "← → 翻步　[ ] 恶手　↑ ↓ 换局　1-4/0/P 切轨　F 标记　T 讨论　? 快捷键": ["← → Move   [ ] Blunder   ↑ ↓ Hand   1-4/0/P Tracks   F Flag   T Discuss   ? Shortcuts", "← → 手送り　[ ] 悪手　↑ ↓ 局移動　1-4/0/P モデル切替　F マーク　T 検討　? ショートカット"]
 }
@@ -3019,7 +3023,7 @@ function pollRender(now){
  if(!moving){
   const ts=now||performance.now(),dt=hoverAnimAt?Math.min(50,Math.max(4,ts-hoverAnimAt)):16
   hoverAnimAt=ts
-  const k=1-Math.exp(-dt*.028)
+  const k=1-Math.exp(-dt*.068)
   const hoveredSlot=hover>=0&&pieces[hover]?.role==='hand'&&canSelect(pieces[hover].i)?pieces[hover].i:-1
   if(hoveredSlot>=0&&!hoverLift.has(hoveredSlot))hoverLift.set(hoveredSlot,0)
   for(const [slot,cur] of [...hoverLift.entries()]){
@@ -3117,94 +3121,161 @@ function announce(seat,what){
  node.getAnimations().forEach(x=>x.cancel())
  node.animate([{opacity:0,transform:'translate(-50%,-45%) scale(1.08)'},{opacity:1,transform:'translate(-50%,-50%)',offset:.14},{opacity:1,transform:'translate(-50%,-50%)',offset:.77},{opacity:0,transform:'translate(-50%,-52%)'}],{duration:[1120,860,680,460][settings.speed]})
 }
-let audioOut=null
+let audioOut=null,soundBank=null,soundBankTone=-1,soundTakeIdx=0
 function unlockAudio(){
  try{
   if(!audioCtx){
    audioCtx=new AudioContext()
    const gain=audioCtx.createGain(),comp=audioCtx.createDynamicsCompressor()
-   comp.threshold.value=-6;comp.knee.value=8;comp.ratio.value=3;comp.attack.value=.001;comp.release.value=.06
-   gain.gain.value=.95
+   comp.threshold.value=-4;comp.knee.value=6;comp.ratio.value=2.5;comp.attack.value=.0008;comp.release.value=.05
+   gain.gain.value=.96
    gain.connect(comp);comp.connect(audioCtx.destination)
    audioOut=gain
   }
   if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})
+  const tone=clamp(settings.soundTone|0,0,2)
+  if(settings.sound&&(!soundBank||soundBankTone!==tone)){
+   queueMicrotask(()=>{if(audioCtx&&(!soundBank||soundBankTone!==tone))try{soundBank=buildSoundBank(audioCtx,tone);soundBankTone=tone}catch{}})
+  }
  }catch{}
+}
+function buildSoundBank(ctx,tone){
+ const sr=ctx.sampleRate
+ const prof=[
+  {tile:1.28,wood:.42,bright:1.00,gain:.96},
+  {tile:.88,wood:.90,bright:.72,gain:.94},
+  {tile:.64,wood:.56,bright:.54,gain:.72}
+ ][clamp(tone|0,0,2)]
+ const tileModes=[[1380,.12,4.8],[2180,.20,4.6],[2860,.25,4.3],[3680,.32,4.0],[4280,.36,3.6],[5280,.26,2.8],[6750,.22,2.1],[8200,.14,1.5]]
+ const woodModes=[[210,.12,12],[350,.17,10.5],[540,.15,8.5],[860,.11,6.0]]
+ const roomRefl=[[2.8,.085],[4.9,-.065],[8.2,.055],[12.6,-.042],[18.5,.030],[25.5,-.020]]
+ const mkRng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+ const addStrike=(arr,ms,power,tWt,wWt,rng)=>{
+  const start=Math.round(ms*sr/1000),len=Math.min(arr.length-start,Math.round(.052*sr))
+  if(len<=0)return
+  const pitch=.972+rng()*.056
+  const tGain=power*tWt*prof.tile,wGain=power*wWt*prof.wood
+  let hp1=0,hp2=0,lp1=0,prev=0
+  const alphaHp=Math.exp(-2*Math.PI*(1850+prof.bright*850)/sr)
+  const alphaLp=Math.exp(-2*Math.PI*(1400+prof.bright*4200)/sr)
+  for(let i=0;i<len;i++){
+   const tMs=i*1000/sr,tSec=i/sr
+   const riseT=1-Math.exp(-tMs/.055),riseW=1-Math.exp(-tMs/.22)
+   let s=0
+   if(tMs<28){
+    let tm=0
+    for(let m=0;m<tileModes.length;m++){
+     const [f,a,tau]=tileModes[m]
+     if(tMs<tau*6.5)tm+=a*Math.exp(-tMs/tau)*Math.sin(6.2831853*f*pitch*tSec+m*1.1)
+    }
+    s+=tGain*riseT*tm
+   }
+   let wm=0
+   for(let m=0;m<woodModes.length;m++){
+    const [f,a,tau]=woodModes[m]
+    if(tMs<tau*5.5)wm+=a*Math.exp(-tMs/tau)*Math.sin(6.2831853*f*tSec+m*.7)
+   }
+   s+=wGain*riseW*wm
+   const n=rng()*2-1
+   hp1=alphaHp*(hp1+n-prev);prev=n
+   hp2=alphaHp*(hp2+hp1)
+   lp1+=(hp2-lp1)*(1-alphaLp)
+   const snapEnv=Math.exp(-tMs/1.35)*.62+Math.exp(-tMs/4.4)*.24
+   s+=power*(tWt*prof.tile*.72*lp1*snapEnv+wWt*prof.wood*.24*n*Math.exp(-tMs/4.8))
+   arr[start+i]+=s
+  }
+ }
+ const finish=(arr,targetPeak)=>{
+  const out=new Float32Array(arr.length)
+  for(let i=0;i<arr.length;i++){
+   let v=arr[i]
+   for(let r=0;r<roomRefl.length;r++){
+    const d=Math.round(roomRefl[r][0]*sr/1000)
+    if(i>=d)v+=arr[i-d]*roomRefl[r][1]
+   }
+   out[i]=Math.tanh(1.12*v)
+  }
+  const tail=Math.min(Math.round(.008*sr),out.length)
+  for(let i=0;i<tail;i++)out[out.length-1-i]*=i/tail
+  let peak=1e-6
+  for(let i=0;i<out.length;i++){const a=Math.abs(out[i]);if(a>peak)peak=a}
+  const sc=targetPeak*prof.gain/peak
+  for(let i=0;i<out.length;i++)out[i]*=sc
+  const buf=ctx.createBuffer(1,out.length,sr)
+  buf.getChannelData(0).set(out)
+  return buf
+ }
+ const bank={cut:[],tsumogiri:[],draw:[],meld:[],riichi:[]}
+ for(let take=0;take<4;take++){
+  const r=mkRng(1709+take*97+tone*31)
+  // 1. Hand discard: crisp edge contact -> 5ms flat face slap -> tiny settle
+  const cArr=new Float32Array(Math.round(.095*sr))
+  addStrike(cArr,1.0,.92,1.08,.44,r)
+  addStrike(cArr,5.2+r()*1.4,1.00,.82,1.00,r)
+  addStrike(cArr,14.5+r()*2.5,.18,.75,.48,r)
+  bank.cut.push(finish(cArr,.72))
+  // 2. Tsumogiri: tighter 3.8ms dual contact, slightly brisker
+  const tArr=new Float32Array(Math.round(.085*sr))
+  addStrike(tArr,1.0,.90,1.16,.38,r)
+  addStrike(tArr,4.2+r()*1.1,.94,.88,.84,r)
+  addStrike(tArr,12.5+r()*2.0,.14,.70,.40,r)
+  bank.tsumogiri.push(finish(tArr,.66))
+  // 3. Draw: light crisp fingertip-on-tile touch (airy, never muffled)
+  const dArr=new Float32Array(Math.round(.045*sr))
+  addStrike(dArr,1.5,.28,.95,.22,r)
+  let dp=0,dh=0
+  for(let i=0;i<Math.round(.022*sr);i++){
+   const tMs=i*1000/sr,n=r()*2-1
+   dh=.78*(dh+n-dp);dp=n
+   dArr[i]+=.09*prof.tile*dh*Math.sin(Math.PI*tMs/22)
+  }
+  bank.draw.push(finish(dArr,.20))
+  // 4. Meld: crisp 3-tile staggered clack
+  const mArr=new Float32Array(Math.round(.145*sr))
+  addStrike(mArr,1.0,.78,1.02,.52,r);addStrike(mArr,4.8,.82,.78,.92,r)
+  addStrike(mArr,28+r()*3,.88,1.10,.55,r);addStrike(mArr,32.5+r()*2,.84,.82,.96,r)
+  addStrike(mArr,56+r()*4,.76,1.05,.62,r);addStrike(mArr,61+r()*2,.72,.76,.88,r)
+  bank.meld.push(finish(mArr,.74))
+  // 5. Riichi: crisp sideways tile + 72ms later riichi-stick double tap
+  const riArr=new Float32Array(Math.round(.165*sr))
+  addStrike(riArr,1.0,.96,1.15,.50,r);addStrike(riArr,5.5,1.00,.86,1.02,r)
+  addStrike(riArr,72,.56,1.35,.22,r);addStrike(riArr,81,.32,1.25,.18,r)
+  bank.riichi.push(finish(riArr,.74))
+ }
+ return bank
 }
 function clickSound(type){
  if(!settings.sound||!audioCtx||audioCtx.state!=='running')return
  const ctx=audioCtx,dest=audioOut||ctx.destination
- if(!clickSound.snap){
-  const mk=(dur,decay)=>{
-   const len=Math.max(64,Math.floor(ctx.sampleRate*dur))
-   const b=ctx.createBuffer(1,len,ctx.sampleRate),d=b.getChannelData(0)
-   for(let i=0;i<len;i++)d[i]=(2*Math.random()-1)*Math.exp(-decay*i/len)
-   return b
-  }
-  clickSound.snap=mk(.014,5.2)
-  clickSound.brush=mk(.024,4.0)
+ const tone=clamp(settings.soundTone|0,0,2)
+ if(!soundBank||soundBankTone!==tone){
+  try{soundBank=buildSoundBank(ctx,tone);soundBankTone=tone}catch{return}
  }
+ const list=soundBank[type]||soundBank.cut
+ if(!list?.length)return
  try{
-  const jit=()=>.96+Math.random()*.08
-  const gJit=()=>.93+Math.random()*.14
-  const clack=(start,vol,freq,q=2.0,buf=clickSound.snap)=>{
-   const src=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain()
-   src.buffer=buf;src.playbackRate.value=jit()
-   f.type='bandpass';f.frequency.value=freq*jit();f.Q.value=q
-   v.gain.setValueAtTime(.0001,start)
-   v.gain.linearRampToValueAtTime(vol*gJit(),start+.00025)
-   v.gain.exponentialRampToValueAtTime(.0001,start+buf.duration)
-   src.connect(f);f.connect(v);v.connect(dest);src.start(start)
-  }
-  const body=(start,vol,f0,f1,dur)=>{
-   const o=ctx.createOscillator(),v=ctx.createGain()
-   o.type='sine';const r=jit()
-   o.frequency.setValueAtTime(f0*r,start)
-   o.frequency.exponentialRampToValueAtTime(Math.max(60,f1*r),start+dur)
-   v.gain.setValueAtTime(.0001,start)
-   v.gain.linearRampToValueAtTime(vol*gJit(),start+.0004)
-   v.gain.exponentialRampToValueAtTime(.0001,start+dur)
-   o.connect(v);v.connect(dest);o.start(start);o.stop(start+dur+.004)
-  }
-  const t=ctx.currentTime
-  if(type==='pick'){
-   clack(t,.11,2100,2.4);body(t,.032,480,230,.015)
-  }else if(type==='draw'){
-   const src=ctx.createBufferSource(),lp=ctx.createBiquadFilter(),v=ctx.createGain()
-   src.buffer=clickSound.brush;src.playbackRate.value=jit()
-   lp.type='lowpass';lp.frequency.value=1050*jit();lp.Q.value=.7
-   v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(.068*gJit(),t+.0022)
-   v.gain.exponentialRampToValueAtTime(.0001,t+.022)
-   src.connect(lp);lp.connect(v);v.connect(dest);src.start(t)
-   body(t+.003,.022,380,190,.018)
-  }else if(type==='meld'){
-   const steps=[[0,.22,2050,350,150],[.028,.26,2380,390,165],[.058,.20,2220,365,155]]
-   for(const [dt,g,cf,b0,b1] of steps){
-    clack(t+dt,g,cf,2.1);clack(t+dt+.001,g*.38,3950,2.8);body(t+dt,g*.42,b0,b1,.028)
-   }
-  }else if(type==='tsumogiri'){
-   clack(t,.24,2580,2.1);clack(t+.001,.11,4200,2.8);body(t,.095,410,180,.025)
-  }else{
-   clack(t,.28,2280,1.9);clack(t+.001,.12,3850,2.6);body(t,.125,355,150,.034)
-  }
+  const src=ctx.createBufferSource()
+  src.buffer=list[(soundTakeIdx++)%list.length]
+  src.connect(dest)
+  src.start(ctx.currentTime)
  }catch{}
 }
 function transition(before,after,list,selected){
  const discard=list.find(e=>e.type==='dahai'),pick=list.find(e=>e.type==='tsumo'),reach=list.find(e=>e.type==='reach')
  const call=list.find(e=>['chi','pon','daiminkan','ankan','kakan'].includes(e.type))
  const speed=settings.speed
- const cutTime=[110,96,84,64][speed],takeTime=[96,84,72,50][speed],showTime=[240,210,185,138][speed]
- const startCut=reach?[68,54,42,18][speed]:0
+ const cutTime=[95,82,68,50][speed],takeTime=[90,78,66,46][speed],showTime=[225,198,172,128][speed]
+ const startCut=reach?[62,48,36,16][speed]:0
  const arrange=discard&&discard.actor===0&&!discard.tsumogiri
  if(before.handNo!==after.handNo)clearCut()
  else{
   if(discard||call)clearCut((discard||call).actor)
   if(pick)gaps.delete(pick.actor)
  }
- const closeAt=[135,88,52,24][speed],closeTime=[145,108,78,48][speed]
- const startTake=call?showTime*.88:discard?startCut+cutTime+[120,48,16,0][speed]:0
+ const closeAt=[90,62,36,18][speed],closeTime=[115,86,62,40][speed]
+ const startTake=call?showTime*.88:discard?startCut+cutTime+[105,40,14,0][speed]:0
  const duration=Math.max(arrange?startCut+closeAt+closeTime:0,pick?startTake+takeTime:0,call?showTime:0,discard?startCut+cutTime:0)
- const src=pieces,prevHover=hover
+ const src=pieces,prevHover=hover,prevHoverLifts=new Map(hoverLift)
  if(discard?.actor===0&&selected>=0)selected=src.filter(p=>p.role==='hand').findIndex(p=>p.i===selected)
  keepOrder(before,after,discard?.actor===0?selected:-1)
  paintTable(after,true)
@@ -3224,7 +3295,7 @@ function transition(before,after,list,selected){
    if(i<0||!arr.length)continue
    const old=arr.splice(i,1)[0]
    const merge=(before.drawSeat===s&&old===hand(src,s).at(-1))
-   if(Math.abs(old.x-item.x)+Math.abs(old.z-item.z)>.03)track(item,old,start,ms,merge?18:0)
+   if(Math.abs(old.x-item.x)+Math.abs(old.z-item.z)>.03)track(item,old,start,ms,merge?3:0)
   }
  }
  if(reach){announce(reach.actor,'立直');sound(505)}
@@ -3237,10 +3308,11 @@ function transition(before,after,list,selected){
    const slot=margin+(before.left*37+s*13+before.turn*11)%Math.max(1,concealed-margin*2)
    let i=discard.tsumogiri?arr.length-1:s?slot:selected>=0&&arr[selected]?.k===river.k?selected:arr.findIndex(x=>x.k===river.k)
    let old=arr.splice(Math.max(0,i),1)[0]
-   if(src[prevHover]===old)old={...old,y:old.y+1.7}
-   track(river,old,startCut,cutTime,s&&!discard.tsumogiri?16:10,'cut')
+   const liftNow=s===0?(prevHoverLifts.get(old.i)||(src[prevHover]===old?2.3:0)):0
+   if(liftNow>0)old={...old,y:old.y+liftNow}
+   track(river,old,startCut,cutTime,s&&!discard.tsumogiri?9:5.5,'cut')
    if(s)showCut(discard,arr,before.drawSeat===s,i)
-   else follow(s,arr,arrange?closeTime:cutTime*.85,startCut+(arrange?closeAt:cutTime*.15))
+   else follow(s,arr,arrange?closeTime:cutTime*.8,startCut+(arrange?closeAt:cutTime*.12))
   }
  }
  if(call){
@@ -3285,24 +3357,34 @@ function transition(before,after,list,selected){
      moving=false;pieces=dest;draw();resolve();return
     }
     if(dt>=duration){
-     if(!mark&&(discard||call)){mark=true;clickSound(call?'meld':discard.tsumogiri?'tsumogiri':'cut')}
+     if(!mark&&(discard||call)){mark=true;clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')}
      else if(!taken&&pick){taken=true;clickSound('draw')}
      moving=false;pieces=dest;draw();if(lastMove)requestRender();resolve();return
     }
     if(call&&!opened&&dt>=showTime*.44){opened=true;clickSound('cut')}
-    if(!mark&&((discard&&dt>=startCut+.72*cutTime)||(call&&dt>=showTime*.88))){
-     mark=true;clickSound(call?'meld':discard.tsumogiri?'tsumogiri':'cut')
+    if(!mark&&((discard&&dt>=startCut+.90*cutTime)||(call&&dt>=showTime*.90))){
+     mark=true;clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')
     }
     if(removed&&dt>=startTake&&poses.at(-1)===removed)poses.pop()
-    if(!taken&&pick&&dt>=startTake+.38*takeTime){taken=true;clickSound('draw')}
+    if(!taken&&pick&&dt>=startTake+.42*takeTime){taken=true;clickSound('draw')}
     for(const {from:a,at:p,end:b,start,ms,h,kind} of paths){
      const u=clamp((dt-start)/ms,0,1),v=1-Math.pow(1-u,2.1)
-     const w=kind==='cut'||kind==='claim'||kind==='meld'?u*(2-u):v
-     p.x=a.x+(b.x-a.x)*w;p.z=a.z+(b.z-a.z)*w
-     p.y=a.y+(b.y-a.y)*u+h*(4*u*(1-u))
-     p.yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*w
-     p.pitch=a.pitch+(b.pitch-a.pitch)*w
-     p.lit=u>.85?b.lit:0
+     if(kind==='cut'){
+      // Brisk forward throw + gravity snap landing (no sticky slow hover tail)
+      const w=1-Math.pow(1-u,1.55)
+      const drop=Math.pow(u,1.35)
+      p.x=a.x+(b.x-a.x)*w;p.z=a.z+(b.z-a.z)*w
+      p.y=a.y+(b.y-a.y)*drop+h*Math.sin(Math.PI*Math.pow(u,.72))
+      p.yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*w
+      p.pitch=a.pitch+(b.pitch-a.pitch)*drop
+     }else{
+      const w=kind==='claim'||kind==='meld'?1-Math.pow(1-u,1.7):v
+      p.x=a.x+(b.x-a.x)*w;p.z=a.z+(b.z-a.z)*w
+      p.y=a.y+(b.y-a.y)*u+h*(4*u*(1-u))
+      p.yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*w
+      p.pitch=a.pitch+(b.pitch-a.pitch)*w
+     }
+     p.lit=u>.88?b.lit:0
      p.scale=(a.scale||1)+((b.scale||1)-(a.scale||1))*u
      if(kind==='draw'&&dt<start)p.y=-50
      if(kind==='claim'&&dt<start)p.y=-50
@@ -3320,8 +3402,9 @@ const speedLabels=['录像 (慢)','中速','快练','极速']
 const botPresets=[['ABC','混合桌 (A · B · C)'],['AAA','争一桌 (三家 A · 45/0/-15/-30)'],['BBB','平衡桌 (三家 B · 45/15/-15/-45)'],['CCC','避四桌 (三家 C · 30/15/0/-45)']]
 const _rawOpt=loadObj('options')
 if(_rawOpt.speedV!==2&&typeof _rawOpt.speed==='number'){_rawOpt.speed=_rawOpt.speed===0?0:_rawOpt.speed===1?2:3;_rawOpt.speedV=2}
-const settings={quick:0,protectWin:true,noCall:false,win:false,sound:true,speed:2,speedV:2,bots:'ABC',cutLabelV2:false,..._rawOpt,auto:false}
+const settings={quick:0,protectWin:true,noCall:false,win:false,sound:true,soundTone:0,speed:2,speedV:2,bots:'ABC',cutLabelV2:false,..._rawOpt,auto:false}
 settings.speed=Number.isFinite(+settings.speed)?clamp(Math.round(+settings.speed),0,3):2
+settings.soundTone=Number.isFinite(+settings.soundTone)?clamp(Math.round(+settings.soundTone),0,2):0
 if(!botPresets.some(([k])=>k===settings.bots))settings.bots='ABC'
 const player=['自家','Miai A','Miai B','Miai C']
 function syncPlayers(names){
@@ -3364,22 +3447,21 @@ function sound(freq=710){
  try{
   const ctx=audioCtx,dest=audioOut||ctx.destination,t=ctx.currentTime
   if(freq===505){
-   // Riichi stick double tap on felt + warm muted resonance
-   clickSound('pick')
+   // Short bright cue sweep (tile+stick physical hit fires in transition)
    const o=ctx.createOscillator(),v=ctx.createGain()
-   o.type='sine';o.frequency.setValueAtTime(320,t+.035);o.frequency.exponentialRampToValueAtTime(165,t+.09)
-   v.gain.setValueAtTime(.0001,t+.035);v.gain.linearRampToValueAtTime(.085,t+.037);v.gain.exponentialRampToValueAtTime(.0001,t+.095)
-   o.connect(v);v.connect(dest);o.start(t+.035);o.stop(t+.105)
+   o.type='sine';o.frequency.setValueAtTime(720,t);o.frequency.exponentialRampToValueAtTime(1260,t+.055)
+   v.gain.setValueAtTime(.0001,t);v.gain.linearRampToValueAtTime(.032,t+.004);v.gain.exponentialRampToValueAtTime(.0001,t+.075)
+   o.connect(v);v.connect(dest);o.start(t);o.stop(t+.082)
    return
   }
-  const notes=freq>=750?[[587.3,.042,0],[880,.032,.048]]:[[523.25,.04,0],[659.25,.032,.045]]
+  const notes=freq>=750?[[659.25,.04,0],[987.77,.032,.045]]:[[587.33,.038,0],[783.99,.030,.042]]
   for(const [f,g,dt] of notes){
    const o=ctx.createOscillator(),v=ctx.createGain()
    o.type='sine';o.frequency.value=f
    v.gain.setValueAtTime(.0001,t+dt)
-   v.gain.linearRampToValueAtTime(g,t+dt+.006)
-   v.gain.exponentialRampToValueAtTime(.0001,t+dt+.17)
-   o.connect(v);v.connect(dest);o.start(t+dt);o.stop(t+dt+.185)
+   v.gain.linearRampToValueAtTime(g,t+dt+.005)
+   v.gain.exponentialRampToValueAtTime(.0001,t+dt+.16)
+   o.connect(v);v.connect(dest);o.start(t+dt);o.stop(t+dt+.175)
   }
  }catch{}
 }
@@ -3768,13 +3850,6 @@ async function step(k,automatic=false){
  try{
   const before=live.view,chosenIndex=clickSlot,requestedAt=performance.now(),fromHuman=live.waiting
   queuedClick=null
-  if(fromHuman&&!automatic&&k&&(k.startsWith('dahai:')||k.startsWith('reach_dahai:'))){
-   clickSound('pick')
-   if(chosenIndex>=0){
-    const picked=pieces.find(p=>p.role==='hand'&&p.i===chosenIndex)
-    if(picked){picked.lift=4.6;draw()}
-   }
-  }
   if(coachMode&&fromHuman&&k&&live.coach){
    coachLastFeedback=buildCoachFeedback(before,k,live.coach,coachPxr.state==='ready'?coachPxr.row:null)
    renderCoachPanel()
@@ -3889,9 +3964,9 @@ async function newMatch(restart=false){
  }catch(e){failure(e)}finally{restarting=false}
 }
 function options(){
- const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
+ const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed','soundTone'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
  const botSel='<div class="line topgap">对手阵容<select data-opt="bots">'+botPresets.map(([k,n])=>'<option value="'+k+'" '+(settings.bots===k?'selected':'')+'>'+n+'</option>').join('')+'</select></div><small>新开或重开半庄时生效。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。</small>'
- dialog('<div class="line"><h2>牌桌设置 <small class="muted">'+APP_VERSION+'</small></h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div><div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
+ dialog('<div class="line"><h2>牌桌设置 <small class="muted">'+APP_VERSION+'</small></h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div>'+chooser('soundTone','音效质感',['清亮骨牌','均衡实木','轻柔'])+'<div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
 }
 function changePrefs(){
  floor.material.color.set(feltInk());U.reverse.value.set(backInk());U.backMode.value=parts.shell
@@ -4052,7 +4127,7 @@ async function init(){
    if(e.target.id==='clothFile'){importCloth(e.target.files[0]);return}
    const part=e.target.dataset.part
    if(part&&skinBefore){if(part==='mat'&&photo)photo.enabled=false;parts[part]=+e.target.value;if(part==='mat')pref.cloth=0;if(part==='shell')pref.back=0;skinPanel();applySkin();return}
-   let k=e.target.dataset.opt;if(k){if(k==='bots'){settings.bots=e.target.value;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);return}if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;const nv=+e.target.value;(['quick','speed'].includes(k)?settings:pref)[k]=k==='speed'?(Number.isFinite(nv)?clamp(Math.round(nv),0,3):2):nv;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);if(k==='speed')renderTools();changePrefs()}}
+   let k=e.target.dataset.opt;if(k){if(k==='bots'){settings.bots=e.target.value;save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);return}if(k==='cloth')pref.mat=parts.mat=0;if(k==='back')pref.shell=parts.shell=0;const nv=+e.target.value;(['quick','speed','soundTone'].includes(k)?settings:pref)[k]=k==='speed'?(Number.isFinite(nv)?clamp(Math.round(nv),0,3):2):k==='soundTone'?(Number.isFinite(nv)?clamp(Math.round(nv),0,2):0):nv;save('pref',pref);save('options',spar?{...settings,auto:spar.auto,win:spar.win,noCall:spar.noCall}:settings);if(k==='speed')renderTools();if(k==='soundTone'){soundBank=null;unlockAudio();clickSound('cut');return}changePrefs()}}
   const data=await api('state');sample=data.sample;previous=data.past;live=data.game;marked=new Set(loadStrArr('marks'))
   await syncStudy()
   setInterval(()=>{if(!document.hidden&&!busy&&!moving&&document.activeElement?.id!=='note')syncStudy()},30000)
