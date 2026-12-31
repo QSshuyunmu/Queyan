@@ -3102,17 +3102,31 @@ function bindTable(){
 
 let moving=false,clickSlot=-1
 // Each move starts with a real event. Only information visible to this seat enters the scene.
-let lastBeat=0,afterCall=false
-// Only computer-controlled decisions wait for the reading beat. Elapsed inference counts toward it.
+let lastImpact=0,lastEventKind='normal'
+// Impact-anchored metronomic pacing for normal turns + natural breathing pauses on opponent calls & riichi.
 async function cadence(list,manual){
  const event=list.find(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type))
  if(!event)return 0
+ const isReach=list.some(x=>x.type==='reach')
+ const isCall=event.type!=='dahai'
+ const speed=settings.speed
  const now=performance.now()
- const interval=event.type==='dahai'?(afterCall?[440,210,105,45]:[520,225,85,0]):[200,130,75,25]
- const wait=interval[settings.speed]-(now-lastBeat)
- if(!manual&&event.actor!==0&&lastBeat&&wait>2&&!document.hidden)await new Promise(r=>setTimeout(r,wait))
- lastBeat=performance.now();afterCall=event.type!=='dahai'
- return lastBeat-now
+ const cutLead=[90,78,64,48][speed]*.93
+ const showLead=[215,188,162,122][speed]*.78
+ const reachLead=isReach?(event.actor?[120,95,72,42][speed]:[56,44,32,14][speed]):0
+ // Target impact-to-impact interval: steady metronome on normal turns, expressive breath around opponent calls & riichi.
+ let target
+ if(isCall)target=[340,255,190,110][speed]
+ else if(isReach)target=[460,340,255,145][speed]
+ else if(lastEventKind==='call')target=[540,360,260,150][speed]
+ else if(lastEventKind==='riichi')target=[680,460,335,190][speed]
+ else target=[640,360,225,115][speed]
+ const lead=isCall?showLead:reachLead+cutLead
+ const wait=target-(now-lastImpact)-lead
+ if(!manual&&lastImpact&&wait>2&&!document.hidden)await new Promise(r=>setTimeout(r,wait))
+ const after=performance.now()
+ lastEventKind=isCall?'call':isReach?'riichi':'normal'
+ return after-now
 }
 function announce(seat,what){
  const node=$('#call')
@@ -3139,13 +3153,16 @@ function unlockAudio(){
   }
  }catch{}
 }
-// Physical mahjong tile acoustics: grounded table warmth + scooped mid + broad ivory clarity * tight dense room IR.
+// Physical mahjong tile acoustics: user-selected A (天凤桌面) / C (抛光象牙) / F (青瓷短促) profiles * tight dense FFT room IR.
 function buildSoundBank(ctx,tone){
  const sr=ctx.sampleRate
- const prof=[
-  {low:1.00,core:1.06,hi:.98,room:.56,lpf:5650,gain:.88},
-  {low:1.24,core:1.00,hi:.80,room:.62,lpf:4750,gain:.88},
-  {low:.92,core:.80,hi:.60,room:.44,lpf:4050,gain:.66}
+ const P=[
+  // 0 (A): 天凤桌面 · 紧致骨牌 — balanced grounded table + polished ivory (112ms)
+  {lowGain:1.48,midGain:1.65,hiGain:1.45,lowRange:[110,355],midRange:[1150,3350],hiRange:[2750,5850],tauL:5.2,tauM:3.5,tauH:1.5,tableModeGain:.175,ivoryModeGain:.14,ivoryTauScale:1.0,pitchBase:1.00,roomAmt:.52,roomLenMs:78,roomTauMs:17,roomLp:2900,outMs:112,lpf:5650,hp:85,edgeGapMs:3.6,edgeRatio:.58,gain:.88,seed:5381},
+  // 1 (C): 抛光象牙 · 清亮透彻 — crisp sparkling polished ivory (96ms)
+  {lowGain:.95,midGain:1.75,hiGain:1.85,lowRange:[140,360],midRange:[1550,3900],hiRange:[3200,6600],tauL:4.0,tauM:3.2,tauH:1.3,tableModeGain:.11,ivoryModeGain:.19,ivoryTauScale:1.05,pitchBase:1.12,roomAmt:.45,roomLenMs:70,roomTauMs:15,roomLp:3600,outMs:96,lpf:6600,hp:110,edgeGapMs:3.0,edgeRatio:.64,gain:.84,seed:5575},
+  // 2 (F): 青瓷短促 · 极速干脆 — razor-tight dry porcelain snap (74ms)
+  {lowGain:.82,midGain:1.85,hiGain:1.45,lowRange:[150,380],midRange:[1450,3600],hiRange:[3000,5800],tauL:3.2,tauM:2.3,tauH:1.0,tableModeGain:.09,ivoryModeGain:.17,ivoryTauScale:.72,pitchBase:1.08,roomAmt:.24,roomLenMs:48,roomTauMs:10,roomLp:3000,outMs:74,lpf:5800,hp:120,edgeGapMs:2.5,edgeRatio:.62,gain:.84,seed:5866}
  ][clamp(tone|0,0,2)]
  const mkRng=seed=>{let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
  const gauss=r=>Math.sqrt(-2*Math.log(Math.max(1e-7,r())))*Math.cos(2*Math.PI*r())
@@ -3188,22 +3205,21 @@ function buildSoundBank(ctx,tone){
   }
   if(inv){const sc=1/n;for(let i=0;i<n;i++){re[i]*=sc;im[i]*=sc}}
  }
- // Tight, ultra-clean dense tabletop IR (80ms total, tau=17ms, warm 200-2900Hz — natural polish, zero haze)
- const irLen=Math.round(.080*sr),irDiffRaw=new Float32Array(irLen),irRng=mkRng(9103+tone*41)
+ const irLen=Math.round((P.roomLenMs/1000)*sr),irDiffRaw=new Float32Array(irLen),irRng=mkRng(P.seed+3721)
  for(let i=0;i<irLen;i++){
-  const tMs=i*1000/sr,rise=Math.min(1,tMs/7)
-  irDiffRaw[i]=gauss(irRng)*rise*rise*Math.exp(-tMs/17)
+  const tMs=i*1000/sr,rise=Math.min(1,tMs/7.5)
+  irDiffRaw[i]=gauss(irRng)*rise*rise*Math.exp(-tMs/P.roomTauMs)
  }
- const irDiff=bandPass(irDiffRaw,200,2900)
+ const irDiff=bandPass(irDiffRaw,190,P.roomLp)
  let eDiff=0
  for(let i=0;i<irLen;i++)eDiff+=irDiff[i]*irDiff[i]
- const diffScale=.14*prof.room/Math.sqrt(eDiff+1e-12)
+ const diffScale=.145*P.roomAmt/Math.sqrt(eDiff+1e-12)
  const irEarlyRaw=new Float32Array(irLen)
  for(const [ms,amp] of [[2.8,.052],[5.8,-.038],[10.4,.030],[16.2,-.020],[23.5,.012]]){
   const idx=Math.round(ms*sr/1000)
-  if(idx<irLen)irEarlyRaw[idx]+=amp*prof.room
+  if(idx<irLen)irEarlyRaw[idx]+=amp*P.roomAmt
  }
- const irEarly=biquad(irEarlyRaw,'lp',2600,.707)
+ const irEarly=biquad(irEarlyRaw,'lp',Math.min(3200,P.roomLp),.707)
  const ir=new Float32Array(irLen),fadeIr=Math.round(.016*sr)
  for(let i=0;i<irLen;i++){
   let v=irDiff[i]*diffScale+irEarly[i]
@@ -3212,7 +3228,7 @@ function buildSoundBank(ctx,tone){
  }
  ir[0]+=1
  let fftN=1
- while(fftN<Math.round(.24*sr))fftN<<=1
+ while(fftN<Math.round(((P.outMs+P.roomLenMs+120)/1000)*sr))fftN<<=1
  const irRe=new Float32Array(fftN),irIm=new Float32Array(fftN)
  irRe.set(ir);fft(irRe,irIm,false)
  const convolveRoom=(dry,outLen)=>{
@@ -3231,21 +3247,21 @@ function buildSoundBank(ctx,tone){
  const addStrike=(buf,t0Ms,amp,lowMul,coreMul,hiMul,pitch,rng)=>{
   const start=Math.max(0,Math.round(t0Ms*sr/1000)),avail=buf.length-start
   if(avail<=16)return
-  const dL=Math.min(avail,Math.round(.032*sr)),dM=Math.min(avail,Math.round(.024*sr)),dH=Math.min(avail,Math.round(.012*sr))
+  const dL=Math.min(avail,Math.round(.040*sr)),dM=Math.min(avail,Math.round(.028*sr)),dH=Math.min(avail,Math.round(.014*sr))
   const rawL=new Float32Array(dL),rawM=new Float32Array(dM),rawH=new Float32Array(dH)
-  const tauL=.0052*(.92+rng()*.16)*sr,tauM=.0035*(.92+rng()*.16)*sr,tauH=.0015*(.92+rng()*.16)*sr
+  const tauL=(P.tauL/1000)*(.92+rng()*.16)*sr,tauM=(P.tauM/1000)*(.92+rng()*.16)*sr,tauH=(P.tauH/1000)*(.92+rng()*.16)*sr
   const rLN=Math.max(10,Math.round(.0011*sr)),rMN=Math.max(8,Math.round(.0008*sr)),rHN=Math.max(4,Math.round(.00035*sr))
   for(let i=0;i<dL;i++)rawL[i]=gauss(rng)*(i<rLN?.5*(1-Math.cos(Math.PI*i/rLN)):1)*Math.exp(-i/tauL)
   for(let i=0;i<dM;i++)rawM[i]=gauss(rng)*(i<rMN?.5*(1-Math.cos(Math.PI*i/rMN)):1)*Math.exp(-i/tauM)
   for(let i=0;i<dH;i++)rawH[i]=gauss(rng)*(i<rHN?.5*(1-Math.cos(Math.PI*i/rHN)):1)*Math.exp(-i/tauH)
-  const bL=bandPass(rawL,110,355),bM=bandPass(rawM,1150*pitch,3350*pitch),bH=bandPass(rawH,2750*pitch,Math.min(sr*.42,5850*pitch))
-  const gL=1.48*amp*lowMul*prof.low,gM=1.65*amp*coreMul*prof.core,gH=1.45*amp*hiMul*prof.hi
+  const bL=bandPass(rawL,P.lowRange[0],P.lowRange[1]),bM=bandPass(rawM,P.midRange[0]*pitch,Math.min(sr*.42,P.midRange[1]*pitch)),bH=bandPass(rawH,P.hiRange[0]*pitch,Math.min(sr*.42,P.hiRange[1]*pitch))
+  const gL=P.lowGain*amp*lowMul,gM=P.midGain*amp*coreMul,gH=P.hiGain*amp*hiMul
   for(let i=0;i<dL;i++)buf[start+i]+=bL[i]*gL
   for(let i=0;i<dM;i++)buf[start+i]+=bM[i]*gM
   for(let i=0;i<dH;i++)buf[start+i]+=bH[i]*gH
-  const dT=Math.min(avail,Math.round(.056*sr)),dI=Math.min(avail,Math.round(.026*sr)),pLow=.98+(pitch-.97)*.4
+  const dT=Math.min(avail,Math.round(.060*sr)),dI=Math.min(avail,Math.round(.032*sr)),pLow=.98+(pitch-.97)*.35
   for(const [f0,mAmp,tauMs] of tableModes){
-   const f=f0*pLow*(.97+rng()*.06),tau=tauMs*(.90+rng()*.20)/1000,g=mAmp*.175*amp*lowMul*prof.low*(.88+rng()*.24)
+   const f=f0*pLow*(.97+rng()*.06),tau=tauMs*(.90+rng()*.20)/1000,g=mAmp*P.tableModeGain*amp*lowMul*(.88+rng()*.24)
    const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(10,Math.round(.0011*sr))
    let env=1,c=Math.cos(ph),s=Math.sin(ph),cw=Math.cos(w),sw=Math.sin(w)
    for(let i=0;i<dT;i++){
@@ -3256,8 +3272,8 @@ function buildSoundBank(ctx,tone){
   for(const [f0,mAmp,tauMs] of ivoryModes){
    const f=f0*pitch*(.975+rng()*.05)
    if(f>sr*.42)continue
-   const hiScale=f>3200?hiMul*prof.hi:coreMul*prof.core
-   const tau=tauMs*(.88+rng()*.24)/1000,g=mAmp*.14*amp*hiScale*(.86+rng()*.28)
+   const hiScale=f>3200?hiMul:coreMul
+   const tau=tauMs*P.ivoryTauScale*(.88+rng()*.24)/1000,g=mAmp*P.ivoryModeGain*amp*hiScale*(.86+rng()*.28)
    const ph=(rng()*2-1)*Math.PI,w=2*Math.PI*f/sr,dec=Math.exp(-1/(tau*sr)),riseN=Math.max(5,Math.round(.0005*sr))
    let env=1,c=Math.cos(ph),s=Math.sin(ph),cw=Math.cos(w),sw=Math.sin(w)
    for(let i=0;i<dI;i++){
@@ -3267,7 +3283,7 @@ function buildSoundBank(ctx,tone){
   }
  }
  const finalize=(raw,targetPeak)=>{
-  const arr=biquad(biquad(raw,'hp',85,.707),'lp',prof.lpf,.707),n=arr.length
+  const arr=biquad(biquad(raw,'hp',P.hp,.707),'lp',P.lpf,.707),n=arr.length
   let mean=0
   for(let i=0;i<n;i++)mean+=arr[i];mean/=n
   const fade=Math.min(Math.round(.020*sr),n);let peak=1e-6
@@ -3276,7 +3292,7 @@ function buildSoundBank(ctx,tone){
    if(i>=n-fade)v*=.5*(1-Math.cos(Math.PI*(n-1-i)/fade))
    arr[i]=v;const a=Math.abs(v);if(a>peak)peak=a
   }
-  const sc=targetPeak*prof.gain/peak
+  const sc=targetPeak*P.gain/peak
   for(let i=0;i<n;i++)arr[i]*=sc
   const buf=ctx.createBuffer(1,n,sr)
   buf.getChannelData(0).set(arr)
@@ -3284,21 +3300,21 @@ function buildSoundBank(ctx,tone){
  }
  const bank={cut:[],tsumogiri:[],meld:[],riichi:[]}
  for(let take=0;take<4;take++){
-  const r=mkRng(5381+take*191+tone*79),p=.972+r()*.056
-  const cDry=new Float32Array(Math.round(.068*sr))
-  addStrike(cDry,1,.58,.72,1.08,1.08,p*1.02,r);addStrike(cDry,3.5+r()*.7,1,1.04,1,.96,p,r)
-  bank.cut.push(finalize(convolveRoom(cDry,Math.round(.112*sr)),.64))
-  const tDry=new Float32Array(Math.round(.064*sr))
-  addStrike(tDry,1,.62,.68,1.10,1.10,p*1.04,r);addStrike(tDry,3.1+r()*.6,.92,.94,1.02,1,p*1.02,r)
-  bank.tsumogiri.push(finalize(convolveRoom(tDry,Math.round(.102*sr)),.58))
-  const mDry=new Float32Array(Math.round(.118*sr))
-  addStrike(mDry,1,.68,.74,1.08,1.06,p*1.04,r);addStrike(mDry,3.7+r()*.6,.72,.86,1,.96,p,r)
-  addStrike(mDry,54+r()*4,1,1.04,1.02,.98,p*.98,r);addStrike(mDry,57.4+r()*.7,.62,.90,.96,.92,p*.97,r)
-  bank.meld.push(finalize(convolveRoom(mDry,Math.round(.162*sr)),.66))
-  const riDry=new Float32Array(Math.round(.152*sr))
-  addStrike(riDry,1,.62,.80,1.06,1.04,p,r);addStrike(riDry,3.7+r()*.7,1.08,1.10,1,.94,p*.97,r)
-  addStrike(riDry,76+r()*3,.44,.18,1.24,1.28,p*1.24,r);addStrike(riDry,85+r()*2,.18,.12,1.18,1.18,p*1.28,r)
-  bank.riichi.push(finalize(convolveRoom(riDry,Math.round(.200*sr)),.68))
+  const r=mkRng(P.seed+take*191),p=P.pitchBase*(.975+r()*.050)
+  const cDry=new Float32Array(Math.round(.072*sr))
+  addStrike(cDry,1,P.edgeRatio,.72,1.06,1.08,p*1.02,r);addStrike(cDry,1+P.edgeGapMs+r()*.6,1,1.04,1,.96,p,r)
+  bank.cut.push(finalize(convolveRoom(cDry,Math.round((P.outMs/1000)*sr)),.64))
+  const tDry=new Float32Array(Math.round(.068*sr))
+  addStrike(tDry,1,P.edgeRatio+.04,.68,1.08,1.10,p*1.04,r);addStrike(tDry,1+P.edgeGapMs*.88+r()*.5,.92,.94,1.02,1,p*1.02,r)
+  bank.tsumogiri.push(finalize(convolveRoom(tDry,Math.round(((P.outMs-10)/1000)*sr)),.58))
+  const mDry=new Float32Array(Math.round(.120*sr))
+  addStrike(mDry,1,.70,.76,1.06,1.04,p*1.04,r);addStrike(mDry,1+P.edgeGapMs,.74,.86,1,.96,p,r)
+  addStrike(mDry,54+r()*3,1,1.04,1.02,.98,p*.98,r);addStrike(mDry,54+P.edgeGapMs+r()*3,.64,.90,.96,.92,p*.97,r)
+  bank.meld.push(finalize(convolveRoom(mDry,Math.round(((P.outMs+50)/1000)*sr)),.66))
+  const riDry=new Float32Array(Math.round(.155*sr))
+  addStrike(riDry,1,.64,.80,1.06,1.04,p,r);addStrike(riDry,1+P.edgeGapMs+r()*.6,1.08,1.10,1,.94,p*.97,r)
+  addStrike(riDry,76+r()*3,.44,.18,1.22,1.26,p*1.24,r);addStrike(riDry,85+r()*2,.18,.12,1.16,1.16,p*1.28,r)
+  bank.riichi.push(finalize(convolveRoom(riDry,Math.round(((P.outMs+85)/1000)*sr)),.68))
  }
  return bank
 }
@@ -3323,9 +3339,9 @@ function transition(before,after,list,selected){
  const call=list.find(e=>['chi','pon','daiminkan','ankan','kakan'].includes(e.type))
  const speed=settings.speed
  const cutTime=[90,78,64,48][speed],takeTime=[54,46,38,28][speed],showTime=[215,188,162,122][speed]
- const startCut=reach?[56,44,32,14][speed]:0
+ const startCut=reach?(reach.actor?[120,95,72,42][speed]:[56,44,32,14][speed]):0
  const arrange=discard&&discard.actor===0&&!discard.tsumogiri
- if(before.handNo!==after.handNo)clearCut()
+ if(before.handNo!==after.handNo){clearCut();lastImpact=0;lastEventKind='normal'}
  else{
   if(discard||call)clearCut((discard||call).actor)
   if(pick)gaps.delete(pick.actor)
@@ -3412,14 +3428,14 @@ function transition(before,after,list,selected){
     last=now
     const dt=Math.max(0,now-t)
     if(document.hidden){
-     moving=false;pieces=dest;draw();resolve();return
+     moving=false;pieces=dest;lastImpact=0;lastEventKind='normal';draw();resolve();return
     }
     if(dt>=duration){
-     if(!mark&&(discard||call)){mark=true;clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')}
+     if(!mark&&(discard||call)){mark=true;lastImpact=performance.now();clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')}
      moving=false;pieces=dest;draw();if(lastMove)requestRender();resolve();return
     }
     if(!mark&&((discard&&dt>=startCut+.93*cutTime)||(call&&dt>=showTime*.78))){
-     mark=true;clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')
+     mark=true;lastImpact=performance.now();clickSound(call?'meld':reach?'riichi':discard.tsumogiri?'tsumogiri':'cut')
     }
     if(removed&&dt>=startTake&&poses.at(-1)===removed)poses.pop()
     for(const {from:a,at:p,end:b,start,ms,h,kind} of paths){
@@ -3846,7 +3862,7 @@ function schedule(){
  if(k===undefined)return
  timeout=setTimeout(()=>{
   if(live===turn&&live.seq===seq&&autoKey()===k)step(k,true)
- },turn.waiting?[110,65,28,0][settings.speed]:0)
+ },turn.waiting?[90,45,16,0][settings.speed]:0)
 }
 const flowStats={stall:[],draws:[],click:[]}
 function timing(kind,t){const v=flowStats[kind];v.push(Math.round(t));if(v.length>120)v.shift()}
@@ -3904,7 +3920,7 @@ async function step(k,automatic=false){
  if(busy||playingReview||paused||pop.open||rackDrag)return
  clearTimeout(timeout);busy=true;branch='';renderActions();renderTools()
  try{
-  const before=live.view,chosenIndex=clickSlot,requestedAt=performance.now(),fromHuman=live.waiting
+  const before=live.view,chosenIndex=clickSlot,requestedAt=performance.now(),fromHuman=live.waiting&&!automatic
   queuedClick=null
   if(coachMode&&fromHuman&&k&&live.coach){
    coachLastFeedback=buildCoachFeedback(before,k,live.coach,coachPxr.state==='ready'?coachPxr.row:null)
@@ -3933,7 +3949,7 @@ async function step(k,automatic=false){
     else if(k?.startsWith('dahai:'))timing('click',performance.now()-requestedAt)
    }
    await render
-   if(live.motion?.some(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type)))lastBeat=performance.now()
+   if(live.motion?.some(x=>['dahai','pon','chi','daiminkan','ankan','kakan'].includes(x.type))&&!lastImpact)lastImpact=performance.now()
   }else await showEndCue(live.summary)
   busy=false
   if(pop.querySelector('.restartPrompt')&&pop.open&&!spar&&!live.done){
@@ -4013,7 +4029,7 @@ async function newMatch(restart=false){
   }
   settings.auto=false
   live=fresh
-  bookOrigin='';queueItem=null;++reportRequest;ahead=null;lastBeat=0;afterCall=false;clickSlot=-1;clearCut()
+  bookOrigin='';queueItem=null;++reportRequest;ahead=null;lastImpact=0;lastEventKind='normal';clickSlot=-1;clearCut()
   pop.close();paused=false;history.replaceState(null,'',location.pathname)
   busy=false;setMode(false);drawLive()
   if(restart)notify('已重开半庄 · 上一场未入库')
@@ -4022,7 +4038,7 @@ async function newMatch(restart=false){
 function options(){
  const chooser=(k,title,list)=>'<div class="line topgap">'+title+'<select data-opt="'+k+'">'+list.map((t,i)=>'<option value="'+i+'" '+((['quick','speed','soundTone'].includes(k)?settings:pref)[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>'
  const botSel='<div class="line topgap">对手阵容<select data-opt="bots">'+botPresets.map(([k,n])=>'<option value="'+k+'" '+(settings.bots===k?'selected':'')+'>'+n+'</option>').join('')+'</select></div><small>新开或重开半庄时生效。终局规则仍为 RiichiEnv 天凤规（含击飞与西入）。</small>'
- dialog('<div class="line"><h2>牌桌设置 <small class="muted">'+APP_VERSION+'</small></h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div>'+chooser('soundTone','音效质感',['清亮骨牌','均衡实木','轻柔'])+'<div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
+ dialog('<div class="line"><h2>牌桌设置 <small class="muted">'+APP_VERSION+'</small></h2>'+btn('close','×')+'</div>'+btn('wardrobe','牌桌外观 · 整套与混搭','border')+chooser('quick','摸切与跳过',['右键松开','双击空白桌面','两者皆可','禁用快捷手势'])+'<small>按住右键移开即可取消。双击只在桌面空白处生效。</small><div class="line topgap">防止误过和牌'+btn('toggle:protectWin',settings.protectWin?'已开启':'已关闭','border')+'</div><p>自动摸切仅限本小局。立直后仅有摸切时自动出牌。</p><hr>'+botSel+chooser('cloth','基础桌布',['海青','松绿','岩灰'])+chooser('back','基础牌背',['琥珀','深蓝','青瓷'])+chooser('quality','画面精度',['标准','精细','超清'])+chooser('speed','节奏',speedLabels)+'<div class="line topgap">音效'+btn('toggle:sound',settings.sound?'已开启':'已关闭','border')+'</div>'+chooser('soundTone','音效质感',['天凤桌面 · 紧致骨牌','抛光象牙 · 清亮透彻','青瓷短促 · 极速干脆'])+'<div class="line topgap">本手手切 / 摸切提示'+btn('toggle:cutLabelV2',settings.cutLabelV2?'已开启':'已关闭','border')+'</div><hr><p>M 切换理牌方式。左键出牌，立直后选宣言牌。鸣牌可点组合或依次点两张手牌。Esc 取消选择。F 标记此手，空格暂停。中盘悬停看点差。自动摸切会放弃鸣牌与立直，和牌单独控制。</p><p class="topgap">下家 A · 对家 B · 上家 C。四麻半庄按 RiichiEnv 天凤规则运行，可连庄、西入或击飞结束。牌局保存在本机。</p>'+timingPanel())
 }
 function changePrefs(){
  floor.material.color.set(feltInk());U.reverse.value.set(backInk());U.backMode.value=parts.shell
@@ -5531,7 +5547,7 @@ async function startTrain(k){
   const lesson=await api('train',{id:report.id,index:cursor})
   if(!playingReview||cursor!==idx||origin!==report||reel||blind){api('drop',{id:lesson.id}).catch(()=>{});return}
   spar={main:live,ahead,paused,auto:settings.auto,win:settings.win,noCall:settings.noCall,stage:riView}
-  ahead=null;paused=false;live=lesson;lastBeat=0;afterCall=false;clickSlot=-1
+  ahead=null;paused=false;live=lesson;lastImpact=0;lastEventKind='normal';clickSlot=-1
   settings.auto=settings.win=settings.noCall=false
   pop.close();setMode(false);document.body.classList.add('training')
   $('#identity').textContent=lesson.original?'单局重打 · 原始牌山':'单局重打 · 未知牌已模拟'
